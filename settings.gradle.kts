@@ -18,5 +18,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MecanumCarApp"
+rootProject.name = "BluetoothCarRemote"
 include(":app")

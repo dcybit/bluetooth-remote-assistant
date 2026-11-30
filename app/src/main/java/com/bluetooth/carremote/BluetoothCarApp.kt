@@ -1,0 +1,15 @@
+package com.bluetooth.carremote
+
+import android.app.Application
+import com.bluetooth.carremote.bluetooth.BluetoothManager
+import com.bluetooth.carremote.data.MacroRepo
+import com.bluetooth.carremote.data.SettingsRepo
+
+class BluetoothCarApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        SettingsRepo.init(this)
+        MacroRepo.init(this)
+        BluetoothManager.init(this)
+    }
+}

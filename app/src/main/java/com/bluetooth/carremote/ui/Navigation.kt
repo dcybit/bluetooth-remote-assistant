@@ -1,0 +1,80 @@
+package com.bluetooth.carremote.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.bluetooth.carremote.ui.debug.DebugScreen
+import com.bluetooth.carremote.ui.devices.DevicesScreen
+import com.bluetooth.carremote.ui.home.HomeScreen
+import com.bluetooth.carremote.ui.remote.RemoteScreen
+import com.bluetooth.carremote.ui.settings.SettingsScreen
+
+private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+private val tabs = listOf(
+    Tab("home", "主页", Icons.Filled.Home),
+    Tab("remote", "遥控", Icons.Filled.SportsEsports),
+    Tab("devices", "蓝牙", Icons.Filled.Bluetooth),
+    Tab("debug", "调试", Icons.Filled.Terminal),
+)
+
+@Composable
+fun AppNav() {
+    val nav = rememberNavController()
+    val backStack by nav.currentBackStackEntryAsState()
+    val current = backStack?.destination?.route
+
+    Scaffold(
+        containerColor = Color.Black,
+        bottomBar = {
+            NavigationBar(containerColor = Color(0xFF0E0E0E)) {
+                tabs.forEach { tab ->
+                    val selected = current == tab.route ||
+                        (tab.route == "home" && backStack?.destination?.hierarchy?.any { it.route == tab.route } == true)
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            nav.navigate(tab.route) {
+                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = nav,
+            startDestination = "home",
+            modifier = Modifier.padding(padding),
+        ) {
+            composable("home") { HomeScreen(nav) }
+            composable("remote") { RemoteScreen(nav) }
+            composable("devices") { DevicesScreen(nav) }
+            composable("debug") { DebugScreen(nav) }
+            composable("settings") { SettingsScreen(nav) }
+        }
+    }
+}

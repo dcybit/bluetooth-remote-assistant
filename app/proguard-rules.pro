@@ -1,2 +1,2 @@
 # Keep Bluetooth related classes
--keep class com.mecanum.car.** { *; }
+-keep class com.bluetooth.carremote.** { *; }
