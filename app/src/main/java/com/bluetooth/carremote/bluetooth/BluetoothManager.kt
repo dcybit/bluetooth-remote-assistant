@@ -249,12 +249,13 @@ object BluetoothManager : TransportCallback {
     }
 
     /**
-     * 稳定排序：已配对优先 → 名称 → 地址。
+     * 稳定排序：已配对优先 → 已知设备优先（名称为“未知设备”的排后）→ 名称 → 地址。
      * 不按 RSSI 实时排序，避免扫描过程中列表反复跳动。
      */
     private fun publishDevices() {
         val sorted = deviceMap.values.sortedWith(
             compareByDescending<BleDeviceInfo> { it.bonded }
+                .thenBy { it.name == "(未知设备)" }
                 .thenBy { it.name.lowercase() }
                 .thenBy { it.address }
         )

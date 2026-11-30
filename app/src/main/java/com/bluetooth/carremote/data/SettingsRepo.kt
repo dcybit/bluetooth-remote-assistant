@@ -22,18 +22,6 @@ object SettingsRepo {
     private val _newLineMode = MutableStateFlow(NewLineMode.LF)
     val newLineMode: StateFlow<NewLineMode> = _newLineMode
 
-    private val _joystick1Template = MutableStateFlow("J1,{x},{y}")
-    val joystick1Template: StateFlow<String> = _joystick1Template
-
-    private val _joystick2Template = MutableStateFlow("J2,{x},{y}")
-    val joystick2Template: StateFlow<String> = _joystick2Template
-
-    private val _joystickDeadzone = MutableStateFlow(8)
-    val joystickDeadzone: StateFlow<Int> = _joystickDeadzone
-
-    private val _joystickRateMs = MutableStateFlow(80L)
-    val joystickRateMs: StateFlow<Long> = _joystickRateMs
-
     private val _dpad1 = MutableStateFlow(DpadConfig(up = "F", down = "B", left = "L", right = "R", center = "S"))
     val dpad1: StateFlow<DpadConfig> = _dpad1
 
@@ -61,10 +49,6 @@ object SettingsRepo {
         prefs = context.applicationContext.getSharedPreferences("carremote_settings", Context.MODE_PRIVATE)
         _modulePreset.value = runCatching { ModulePreset.valueOf(prefs.getString("modulePreset", "AUTO")!!) }.getOrDefault(ModulePreset.AUTO)
         _newLineMode.value = runCatching { NewLineMode.valueOf(prefs.getString("newLineMode", "LF")!!) }.getOrDefault(NewLineMode.LF)
-        _joystick1Template.value = prefs.getString("j1tpl", "J1,{x},{y}")!!
-        _joystick2Template.value = prefs.getString("j2tpl", "J2,{x},{y}")!!
-        _joystickDeadzone.value = prefs.getInt("deadzone", 8)
-        _joystickRateMs.value = prefs.getLong("rateMs", 80L)
         _showHex.value = prefs.getBoolean("showHex", false)
         _autoReconnect.value = prefs.getBoolean("autoReconnect", true)
         _dpad1.value = parseDpad(prefs.getString("dpad1", null)) ?: DpadConfig(up = "F", down = "B", left = "L", right = "R", center = "S")
@@ -76,10 +60,6 @@ object SettingsRepo {
 
     fun setModulePreset(v: ModulePreset) = put("modulePreset", v.name) { _modulePreset.value = v }
     fun setNewLineMode(v: NewLineMode) = put("newLineMode", v.name) { _newLineMode.value = v }
-    fun setJoystick1Template(v: String) = put("j1tpl", v) { _joystick1Template.value = v }
-    fun setJoystick2Template(v: String) = put("j2tpl", v) { _joystick2Template.value = v }
-    fun setDeadzone(v: Int) = putInt("deadzone", v) { _joystickDeadzone.value = v }
-    fun setRateMs(v: Long) = putLong("rateMs", v) { _joystickRateMs.value = v }
     fun setShowHex(v: Boolean) = putBool("showHex", v) { _showHex.value = v }
     fun setAutoReconnect(v: Boolean) = putBool("autoReconnect", v) { _autoReconnect.value = v }
     fun setDpad1(v: DpadConfig) = put("dpad1", dpadToJson(v).toString()) { _dpad1.value = v }

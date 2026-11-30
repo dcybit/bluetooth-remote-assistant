@@ -50,10 +50,6 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     val vm: SettingsViewModel = viewModel()
     val modulePreset by vm.modulePreset.collectAsState()
     val newLine by vm.newLineMode.collectAsState()
-    val j1 by vm.j1Template.collectAsState()
-    val j2 by vm.j2Template.collectAsState()
-    val deadzone by vm.deadzone.collectAsState()
-    val rateMs by vm.rateMs.collectAsState()
     val autoReconnect by vm.autoReconnect.collectAsState()
     val showHex by vm.showHex.collectAsState()
     val macros by vm.macros.collectAsState()
@@ -84,15 +80,6 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         }
         Spacer(Modifier.height(10.dp))
 
-        // 摇杆
-        SectionCard(title = "摇杆（模板可用 {x} {y} 占位，范围 -100~100）") {
-            FieldRow("摇杆1模板", j1) { vm.setJ1Template(it) }
-            FieldRow("摇杆2模板", j2) { vm.setJ2Template(it) }
-            FieldRow("死区(0-50)", deadzone.toString()) { vm.setDeadzone(it.toIntOrNull() ?: 8) }
-            FieldRow("发送间隔(ms)", rateMs.toString()) { vm.setRateMs(it.toLongOrNull() ?: 80L) }
-        }
-        Spacer(Modifier.height(10.dp))
-
         // 宏管理
         SectionCard(title = "录制的宏（在遥控器画布中作为宏按钮使用）") {
             if (macros.isEmpty()) {
@@ -110,7 +97,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("Bluetooth Remote Assistant v2.0 · 支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配", color = Color(0xFF444444), fontSize = 11.sp)
+        Text("蓝牙遥控助手 v2.0 · 支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配", color = Color(0xFF444444), fontSize = 11.sp)
         Spacer(Modifier.height(20.dp))
     }
 
@@ -159,15 +146,6 @@ private fun ClickableRow(label: String, value: String, onClick: () -> Unit) {
         Text("  ›", color = Color(0xFF555555), fontSize = 16.sp)
     }
 }
-@Composable
-private fun FieldRow(label: String, value: String, onChange: (String) -> Unit) {
-    var local by remember(value) { mutableStateOf(value) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color(0xFFAAAAAA), fontSize = 13.sp, modifier = Modifier.width(110.dp))
-        OutlinedTextField(value = local, onValueChange = { local = it; onChange(it) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    }
-}
-
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

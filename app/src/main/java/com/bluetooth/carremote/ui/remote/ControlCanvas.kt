@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,13 +82,11 @@ fun ControlCanvas(
             val sPx = c.size.toFloat()
             val maxX = (w - sPx).coerceAtLeast(0f)
             val maxY = (h - sPx).coerceAtLeast(0f)
-            val density = LocalDensity.current
-            val oxDp = with(density) { (c.x * maxX).toDp() }
-            val oyDp = with(density) { (c.y * maxY).toDp() }
+            val oxDp = (c.x * maxX).dp
+            val oyDp = (c.y * maxY).dp
             // 画布总 dp 尺寸
             val canvasDpW = w
             val canvasDpH = h
-            val compDpSize = c.size.toFloat()
 
             Box(Modifier.offset(x = oxDp, y = oyDp)) {
                 if (editable) {
@@ -97,11 +96,8 @@ fun ControlCanvas(
                         canvasW = canvasDpW,
                         canvasH = canvasDpH,
                         onTap = { onTapComponent?.invoke(c) },
-                        onMovedRelativeDp = { dx, dy ->
-                            // dx/dy 是手指拖动的 dp 增量
-                            val newX = computeNewRel(c.x, dx, canvasDpW, compDpSize)
-                            val newY = computeNewRel(c.y, dy, canvasDpH, compDpSize)
-                            onMoveComponent?.invoke(c.id, newX, newY)
+                        onMoved = { nx, ny ->
+                            onMoveComponent?.invoke(c.id, nx, ny)
                         },
                     )
                 } else {
@@ -129,33 +125,41 @@ private fun EditablePlacedComponent(
     canvasW: Float,
     canvasH: Float,
     onTap: () -> Unit,
-    onMovedRelativeDp: (dx: Float, dy: Float) -> Unit,
+    onMoved: (newRelX: Float, newRelY: Float) -> Unit,
 ) {
-    var dragOffsetPx by remember(c.id) { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
+    val latestMove by rememberUpdatedState(onMoved)
+    // pointerInput 协程不随重组重启，需持有最新 c，才能在拖动开始时取到当前真实位置
+    val currentC by rememberUpdatedState(c)
+    // 拖动基准(起点相对坐标) + 累计位移(dp)。必须放在 remember 的可变 holder 中：
+    //  1) 重组不会重置 holder 字段；
+    //  2) 同一帧内多次 onDrag 基于同一基准累加，避免闭包捕获旧 c 导致位移丢失、松手弹回。
+    val ref = remember(c.id) { DragRef() }
+    val compSize = c.size.toFloat()
 
     Box(
         Modifier
             .size(c.size.dp)
-            .offset { androidx.compose.ui.unit.IntOffset(dragOffsetPx.x.roundToInt(), dragOffsetPx.y.roundToInt()) }
             .clip(shapeFor(c.kind))
             .then(if (selected) Modifier.background(Color(0x333DDC84)) else Modifier)
             .pointerInput(c.id) {
                 detectDragGestures(
+                    onDragStart = {
+                        ref.baseX = currentC.x
+                        ref.baseY = currentC.y
+                        ref.accX = 0f
+                        ref.accY = 0f
+                    },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        dragOffsetPx = Offset(
-                            dragOffsetPx.x + dragAmount.x,
-                            dragOffsetPx.y + dragAmount.y,
-                        )
+                        ref.accX += dragAmount.x / density.density
+                        ref.accY += dragAmount.y / density.density
+                        val totalX = (canvasW - compSize).coerceAtLeast(0f)
+                        val totalY = (canvasH - compSize).coerceAtLeast(0f)
+                        val nx = if (totalX > 0f) (ref.baseX + ref.accX / totalX).coerceIn(0f, 1f) else ref.baseX
+                        val ny = if (totalY > 0f) (ref.baseY + ref.accY / totalY).coerceIn(0f, 1f) else ref.baseY
+                        latestMove(nx, ny)
                     },
-                    onDragEnd = {
-                        val dxDp = dragOffsetPx.x / density.density
-                        val dyDp = dragOffsetPx.y / density.density
-                        dragOffsetPx = Offset.Zero
-                        onMovedRelativeDp(dxDp, dyDp)
-                    },
-                    onDragCancel = { dragOffsetPx = Offset.Zero },
                 )
             }
             .pointerInput(c.id, selected) { detectTapGestures { onTap() } },
@@ -164,16 +168,12 @@ private fun EditablePlacedComponent(
     }
 }
 
-private fun computeNewRel(
-    currentRel: Float,
-    deltaDp: Float,
-    canvasSizeDp: Float,
-    componentSizeDp: Float,
-): Float {
-    val total = (canvasSizeDp - componentSizeDp).coerceAtLeast(0f)
-    if (total <= 0f) return currentRel.coerceIn(0f, 1f)
-    return (currentRel + deltaDp / total).coerceIn(0f, 1f)
-}
+private class DragRef(
+    var baseX: Float = 0f,
+    var baseY: Float = 0f,
+    var accX: Float = 0f,
+    var accY: Float = 0f,
+)
 
 @Composable
 private fun StaticPreview(c: ControlComponent, selected: Boolean) {

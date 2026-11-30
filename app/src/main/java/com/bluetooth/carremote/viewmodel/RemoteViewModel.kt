@@ -24,11 +24,6 @@ class RemoteViewModel : ViewModel() {
     private val _mode = MutableStateFlow(Mode.JOYSTICK)
     val mode: StateFlow<Mode> = _mode.asStateFlow()
 
-    private val _joy1 = MutableStateFlow(0 to 0)
-    val joy1: StateFlow<Pair<Int, Int>> = _joy1.asStateFlow()
-    private val _joy2 = MutableStateFlow(0 to 0)
-    val joy2: StateFlow<Pair<Int, Int>> = _joy2.asStateFlow()
-
     private val _recording = MutableStateFlow(false)
     val recording: StateFlow<Boolean> = _recording.asStateFlow()
     private val _recordCount = MutableStateFlow(0)
@@ -45,25 +40,8 @@ class RemoteViewModel : ViewModel() {
 
     fun switchMode(m: Mode) { _mode.value = m }
 
-    private var lastJoySend = 0L
     private var recLast = 0L
     private val recSteps = mutableListOf<MacroStep>()
-
-    fun onJoystick1(x: Int, y: Int) {
-        _joy1.value = x to y
-        sendJoystick(SettingsRepo.joystick1Template.value, x, y)
-    }
-    fun onJoystick2(x: Int, y: Int) {
-        _joy2.value = x to y
-        sendJoystick(SettingsRepo.joystick2Template.value, x, y)
-    }
-    private fun sendJoystick(template: String, x: Int, y: Int) {
-        val now = System.currentTimeMillis()
-        if (now - lastJoySend < SettingsRepo.joystickRateMs.value) return
-        lastJoySend = now
-        val text = template.replace("{x}", x.toString()).replace("{y}", y.toString())
-        doSend(text)
-    }
 
     fun pressDpad(group: Int, key: DpadKey) {
         val cfg: DpadConfig = if (group == 1) SettingsRepo.dpad1.value else SettingsRepo.dpad2.value
