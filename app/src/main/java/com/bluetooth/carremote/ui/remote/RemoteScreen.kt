@@ -116,11 +116,14 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp),
     ) {
-        visibleToast?.let { msg ->
-            Box(Modifier.fillMaxWidth().background(Color(0xFF1F3A24)).padding(vertical = 6.dp)) {
-                Text(msg, color = Color(0xFFA5FFC0), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        // 横屏时连接状态已在顶栏展示，提示条会挤占摇杆空间，故仅竖屏显示
+        if (!isLandscape) {
+            visibleToast?.let { msg ->
+                Box(Modifier.fillMaxWidth().background(Color(0xFF1F3A24)).padding(vertical = 6.dp)) {
+                    Text(msg, color = Color(0xFFA5FFC0), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(6.dp))
             }
-            Spacer(Modifier.height(6.dp))
         }
         // 顶栏
         Row(Modifier.fillMaxWidth().padding(vertical = if (isLandscape) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,46 +156,48 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
         }
 
         // 额外可配置按钮（可展开）
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF161616)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isLandscape) 2.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        val extrasCard: @Composable () -> Unit = {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF161616)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("额外按钮（${extraButtons.size}）", color = Color(0xFFB0B0B0), fontSize = 13.sp)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { extraExpanded = !extraExpanded }) {
-                    Icon(if (extraExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Color(0xFFAAAAAA))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isLandscape) 2.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("额外按钮（${extraButtons.size}）", color = Color(0xFFB0B0B0), fontSize = 13.sp)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { extraExpanded = !extraExpanded }) {
+                        Icon(if (extraExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Color(0xFFAAAAAA))
+                    }
                 }
-            }
-            if (extraExpanded) {
-                if (extraButtons.isEmpty()) {
-                    Text(
-                        "暂无额外按钮，可在“设置”中添加，或使用录制功能自动生成。",
-                        color = Color(0xFF666666), fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp),
-                    )
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 10.dp, vertical = 4.dp).padding(bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        extraButtons.forEach { btn ->
-                            Card(
-                                onClick = { vm.executeExtra(btn) },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF242424)),
-                                modifier = Modifier.height(64.dp).width(110.dp),
-                            ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(btn.label, color = Color(0xFFE0E0E0), fontSize = 13.sp, textAlign = TextAlign.Center)
-                                        if (!btn.macroId.isNullOrEmpty()) {
-                                            Text("宏", color = Color(0xFF3DDC84), fontSize = 10.sp)
+                if (extraExpanded) {
+                    if (extraButtons.isEmpty()) {
+                        Text(
+                            "暂无额外按钮，可在“设置”中添加，或使用录制功能自动生成。",
+                            color = Color(0xFF666666), fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp),
+                        )
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 4.dp).padding(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            extraButtons.forEach { btn ->
+                                Card(
+                                    onClick = { vm.executeExtra(btn) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF242424)),
+                                    modifier = Modifier.height(64.dp).width(110.dp),
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(btn.label, color = Color(0xFFE0E0E0), fontSize = 13.sp, textAlign = TextAlign.Center)
+                                            if (!btn.macroId.isNullOrEmpty()) {
+                                                Text("宏", color = Color(0xFF3DDC84), fontSize = 10.sp)
+                                            }
                                         }
                                     }
                                 }
@@ -202,34 +207,47 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
                 }
             }
         }
-        Spacer(Modifier.height(if (isLandscape) 4.dp else 10.dp))
 
         // 录制条
-        Card(
-            shape = RoundedCornerShape(10.dp),
-            colors = CardDefaults.cardColors(containerColor = if (recording) Color(0xFF2A1414) else Color(0xFF161616)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(if (isLandscape) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (recording) Icons.Filled.FiberManualRecord else Icons.Filled.FiberManualRecord,
-                    null,
-                    tint = if (recording) Color(0xFFFF5252) else Color(0xFF777777),
-                )
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    if (recording) "录制中… 已记录 $recordCount 步" else "指令录制（操作将被记录）",
-                    color = if (recording) Color(0xFFFFAB91) else Color(0xFFAAAAAA), fontSize = 13.sp,
-                )
-                Spacer(Modifier.weight(1f))
-                if (recording) {
-                    DarkButton("取消", onClick = { vm.cancelRecording() })
+        val recordCard: @Composable () -> Unit = {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = if (recording) Color(0xFF2A1414) else Color(0xFF161616)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(if (isLandscape) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.FiberManualRecord,
+                        null,
+                        tint = if (recording) Color(0xFFFF5252) else Color(0xFF777777),
+                    )
                     Spacer(Modifier.size(8.dp))
-                    DarkButton("停止", onClick = { showNameDialog = true })
-                } else {
-                    DarkButton("开始录制", onClick = { vm.startRecording() })
+                    Text(
+                        if (recording) "录制中… 已记录 $recordCount 步" else "指令录制（操作将被记录）",
+                        color = if (recording) Color(0xFFFFAB91) else Color(0xFFAAAAAA), fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (recording) {
+                        DarkButton("取消", onClick = { vm.cancelRecording() })
+                        Spacer(Modifier.size(8.dp))
+                        DarkButton("停止", onClick = { showNameDialog = true })
+                    } else {
+                        DarkButton("开始录制", onClick = { vm.startRecording() })
+                    }
                 }
             }
+        }
+
+        // 横屏时两张卡片并排，为摇杆/十字键腾出垂直空间
+        if (isLandscape) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { extrasCard() }
+                Box(Modifier.weight(1f)) { recordCard() }
+            }
+        } else {
+            extrasCard()
+            Spacer(Modifier.height(10.dp))
+            recordCard()
         }
         Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
 
@@ -238,19 +256,19 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val j1 by vm.joy1.collectAsState()
-                    Joystick(size = if (isLandscape) 104.dp else 170.dp, deadzone = deadzone, onMove = { x, y -> vm.onJoystick1(x, y) })
+                    Joystick(size = if (isLandscape) 120.dp else 170.dp, deadzone = deadzone, onMove = { x, y -> vm.onJoystick1(x, y) })
                     if (!isLandscape) Text("摇杆1  ${j1.first},${j1.second}", color = Color(0xFF888888), fontSize = 11.sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val j2 by vm.joy2.collectAsState()
-                    Joystick(size = if (isLandscape) 104.dp else 170.dp, deadzone = deadzone, onMove = { x, y -> vm.onJoystick2(x, y) })
+                    Joystick(size = if (isLandscape) 120.dp else 170.dp, deadzone = deadzone, onMove = { x, y -> vm.onJoystick2(x, y) })
                     if (!isLandscape) Text("摇杆2  ${j2.first},${j2.second}", color = Color(0xFF888888), fontSize = 11.sp)
                 }
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                DpadPad(1, dpad1, onPress = { vm.pressDpad(1, it) }) { editingGroup = 1 }
-                DpadPad(2, dpad2, onPress = { vm.pressDpad(2, it) }) { editingGroup = 2 }
+                DpadPad(1, dpad1, onPress = { vm.pressDpad(1, it) }, compact = isLandscape) { editingGroup = 1 }
+                DpadPad(2, dpad2, onPress = { vm.pressDpad(2, it) }, compact = isLandscape) { editingGroup = 2 }
             }
             Spacer(Modifier.height(8.dp))
             Text("长按按键可配置指令", color = Color(0xFF666666), fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -306,15 +324,17 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DpadPad(group: Int, config: DpadConfig, onPress: (DpadKey) -> Unit, onLongPress: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        KeyBtn("↑", onPress = { onPress(DpadKey.UP) }, onLongPress = onLongPress, label = config.up)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            KeyBtn("←", onPress = { onPress(DpadKey.LEFT) }, onLongPress = onLongPress, label = config.left)
-            KeyBtn("●", onPress = { onPress(DpadKey.CENTER) }, onLongPress = onLongPress, label = config.center, size = 54.dp)
-            KeyBtn("→", onPress = { onPress(DpadKey.RIGHT) }, onLongPress = onLongPress, label = config.right)
+private fun DpadPad(group: Int, config: DpadConfig, onPress: (DpadKey) -> Unit, compact: Boolean = false, onLongPress: () -> Unit) {
+    val keySize = if (compact) 46.dp else 62.dp
+    val gap = if (compact) 3.dp else 6.dp
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) {
+        KeyBtn("↑", onPress = { onPress(DpadKey.UP) }, onLongPress = onLongPress, label = config.up, size = keySize)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            KeyBtn("←", onPress = { onPress(DpadKey.LEFT) }, onLongPress = onLongPress, label = config.left, size = keySize)
+            KeyBtn("●", onPress = { onPress(DpadKey.CENTER) }, onLongPress = onLongPress, label = config.center, size = keySize - 8.dp)
+            KeyBtn("→", onPress = { onPress(DpadKey.RIGHT) }, onLongPress = onLongPress, label = config.right, size = keySize)
         }
-        KeyBtn("↓", onPress = { onPress(DpadKey.DOWN) }, onLongPress = onLongPress, label = config.down)
+        KeyBtn("↓", onPress = { onPress(DpadKey.DOWN) }, onLongPress = onLongPress, label = config.down, size = keySize)
         Spacer(Modifier.height(2.dp))
         Text("组$group", color = Color(0xFF666666), fontSize = 11.sp)
     }
