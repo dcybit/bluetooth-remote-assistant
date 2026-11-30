@@ -1,4 +1,4 @@
-# Bluetooth Car Remote
+# Bluetooth Remote Assistant
 
 一款纯黑简约风格的 Android 蓝牙遥控与串口调试应用，用于控制麦轮小车或普通轮式小车。
 支持经典蓝牙 SPP 与多种 BLE 串口透传模块，并能在未知模块下自动识别可用的 GATT 特征。

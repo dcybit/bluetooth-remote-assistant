@@ -62,7 +62,7 @@ fun HomeScreen(nav: NavController) {
                 Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Bluetooth Car Remote", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Bluetooth Remote Assistant", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { nav.navigate("settings") }) {
                     Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
