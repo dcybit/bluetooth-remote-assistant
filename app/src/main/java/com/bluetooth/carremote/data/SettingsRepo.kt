@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 默认快捷指令（常见蓝牙串口模块 AT 指令） */
+private val defaultQuickCommands = listOf(
+    "AT", "AT+NAME?", "AT+BAUD?", "AT+PSWD?", "AT+VERSION?", "AT+ADDR?", "AT+RESET", "AT+ORGL",
+)
+
 /** 全局设置仓库，基于 SharedPreferences，响应式暴露 StateFlow */
 object SettingsRepo {
     private lateinit var prefs: SharedPreferences
@@ -44,6 +49,14 @@ object SettingsRepo {
     private val _autoReconnect = MutableStateFlow(true)
     val autoReconnect: StateFlow<Boolean> = _autoReconnect
 
+    /** 调试页快捷指令，可自定义增删 */
+    private val _debugQuickCommands = MutableStateFlow(defaultQuickCommands)
+    val debugQuickCommands: StateFlow<List<String>> = _debugQuickCommands
+
+    /** 调试页十六进制发送 */
+    private val _debugHexSend = MutableStateFlow(false)
+    val debugHexSend: StateFlow<Boolean> = _debugHexSend
+
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences("carremote_settings", Context.MODE_PRIVATE)
         _modulePreset.value = runCatching { ModulePreset.valueOf(prefs.getString("modulePreset", "AUTO")!!) }.getOrDefault(ModulePreset.AUTO)
@@ -57,6 +70,8 @@ object SettingsRepo {
         _dpad1.value = parseDpad(prefs.getString("dpad1", null)) ?: DpadConfig(up = "F", down = "B", left = "L", right = "R", center = "S")
         _dpad2.value = parseDpad(prefs.getString("dpad2", null)) ?: DpadConfig(up = "f", down = "b", left = "l", right = "r", center = "s")
         _extraButtons.value = parseExtras(prefs.getString("extras", null))
+        _debugHexSend.value = prefs.getBoolean("debugHexSend", false)
+        _debugQuickCommands.value = parseQuickCommands(prefs.getString("debugQuick", null))
     }
 
     fun setModulePreset(v: ModulePreset) = put("modulePreset", v.name) { _modulePreset.value = v }
@@ -70,6 +85,12 @@ object SettingsRepo {
     fun setDpad1(v: DpadConfig) = put("dpad1", dpadToJson(v).toString()) { _dpad1.value = v }
     fun setDpad2(v: DpadConfig) = put("dpad2", dpadToJson(v).toString()) { _dpad2.value = v }
     fun setExtraButtons(v: List<ExtraButton>) = put("extras", extrasToJson(v).toString()) { _extraButtons.value = v }
+    fun setDebugHexSend(v: Boolean) = putBool("debugHexSend", v) { _debugHexSend.value = v }
+    fun setDebugQuickCommands(v: List<String>) {
+        val cleaned = v.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        put("debugQuick", JSONArray(cleaned).toString()) { _debugQuickCommands.value = cleaned }
+    }
+    fun resetDebugQuickCommands() = setDebugQuickCommands(defaultQuickCommands)
 
     /** 记录某地址上次成功使用的传输方式，减少后续识别出错 */
     fun transportHint(address: String): TransportType? =
@@ -102,6 +123,14 @@ object SettingsRepo {
     private fun dpadToJson(d: DpadConfig) = JSONObject().apply {
         put("up", d.up); put("down", d.down); put("left", d.left); put("right", d.right); put("center", d.center)
     }
+    private fun parseQuickCommands(s: String?): List<String> {
+        if (s == null) return defaultQuickCommands
+        return runCatching {
+            val arr = JSONArray(s)
+            (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { c -> c.isNotBlank() } }
+        }.getOrDefault(defaultQuickCommands)
+    }
+
     private fun parseExtras(s: String?): List<ExtraButton> = s?.let {
         runCatching {
             val arr = JSONArray(it)

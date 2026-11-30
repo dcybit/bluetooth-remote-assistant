@@ -80,7 +80,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         SectionCard(title = "通讯") {
             ClickableRow("换行符", newLine.label) { showNewLineDialog = true }
             ToggleRow("自动重连", autoReconnect) { vm.setAutoReconnect(it) }
-            ToggleRow("十六进制显示(预留)", showHex) { vm.setShowHex(it) }
+            ToggleRow("十六进制显示", showHex) { vm.setShowHex(it) }
         }
         Spacer(Modifier.height(10.dp))
 

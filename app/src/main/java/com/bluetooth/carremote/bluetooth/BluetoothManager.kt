@@ -56,6 +56,10 @@ object BluetoothManager : TransportCallback {
     private val _rawReceived = MutableSharedFlow<String>(extraBufferCapacity = 256)
     val rawReceived: SharedFlow<String> = _rawReceived.asSharedFlow()
 
+    /** 原始字节流：调试页自行分帧/解码，避免分片导致的乱码与丢行 */
+    private val _rawData = MutableSharedFlow<ByteArray>(extraBufferCapacity = 256)
+    val rawData: SharedFlow<ByteArray> = _rawData.asSharedFlow()
+
     private var currentTransport: Transport? = null
     private var pendingAddress: String? = null
     private var pendingName: String = ""
@@ -354,6 +358,7 @@ object BluetoothManager : TransportCallback {
     }
 
     override fun onData(data: ByteArray) {
+        _rawData.tryEmit(data)
         val text = String(data, Charsets.UTF_8)
         _rawReceived.tryEmit(text)
         lineBuffer.append(text)
@@ -363,6 +368,11 @@ object BluetoothManager : TransportCallback {
             val line = lineBuffer.substring(0, idx).trimEnd('\r')
             lineBuffer.delete(0, idx + 1)
             _receivedLines.tryEmit(line)
+        }
+        // 无换行模块（如部分 BLE 透传）不设上限会无限增长，超出后按一段数据输出
+        if (lineBuffer.length > 4096) {
+            _receivedLines.tryEmit(lineBuffer.toString())
+            lineBuffer.clear()
         }
     }
 
