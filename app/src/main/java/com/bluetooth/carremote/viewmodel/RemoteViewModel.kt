@@ -79,6 +79,12 @@ class RemoteViewModel : ViewModel() {
         }
     }
 
+    /** 供自定义控件画布调用：发送指令并参与录制 */
+    fun sendCommand(text: String) {
+        if (text.isEmpty()) return
+        doSend(text)
+    }
+
     fun runMacro(macroId: String) {
         val macro = MacroRepo.all().firstOrNull { it.id == macroId } ?: run { _toast.value = "宏不存在"; return }
         viewModelScope.launch {

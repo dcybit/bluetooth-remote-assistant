@@ -110,14 +110,30 @@ object BluetoothManager : TransportCallback {
 
     @SuppressLint("MissingPermission")
     private fun BluetoothDevice.toInfo(bonded: Boolean = false, rssi: Int = 0): BleDeviceInfo {
-        val t = when (type) {
+        val nm = runCatching { name }.getOrDefault("") ?: ""
+        // 双模设备（DUAL）交给名称/历史/连接时自适应，避免直接判为 BLE 导致经典模块连接失败
+        val byType = when (type) {
             BluetoothDevice.DEVICE_TYPE_CLASSIC -> TransportType.CLASSIC
             BluetoothDevice.DEVICE_TYPE_LE -> TransportType.BLE
-            BluetoothDevice.DEVICE_TYPE_DUAL -> TransportType.BLE
+            BluetoothDevice.DEVICE_TYPE_DUAL -> TransportType.UNKNOWN
             else -> TransportType.UNKNOWN
         }
-        val nm = runCatching { name }.getOrDefault("") ?: ""
+        val hinted = nameTransportHint(nm)
+        val t = if (hinted != TransportType.UNKNOWN) hinted else byType
         return BleDeviceInfo(nm.ifEmpty { "(未知设备)" }, address, t, rssi, bonded)
+    }
+
+    /** 依据设备名推断传输类型（常见串口模块命名规律） */
+    private fun nameTransportHint(name: String): TransportType {
+        val n = name.uppercase()
+        if (n.isBlank()) return TransportType.UNKNOWN
+        val bleKeys = listOf("HM-10", "HM10", "HC-08", "HC08", "JDY", "AT-09", "AT09", "CC2541", "CC41", "NUS", "BLE", "MLT-BT05")
+        val classicKeys = listOf("HC-05", "HC05", "HC-06", "HC06", "SPP", "OBD", "ELM327", "BT-", "BLUETOOTH")
+        return when {
+            bleKeys.any { n.contains(it) } -> TransportType.BLE
+            classicKeys.any { n.contains(it) } -> TransportType.CLASSIC
+            else -> TransportType.UNKNOWN
+        }
     }
 
     // ---------------- 扫描 ----------------
@@ -200,19 +216,41 @@ object BluetoothManager : TransportCallback {
 
     private fun addDevice(info: BleDeviceInfo) {
         val existing = deviceMap[info.address]
-        if (existing == null) {
-            deviceMap[info.address] = info
+        val merged = if (existing == null) {
+            info
         } else {
-            // 合并更完整的信息
-            val merged = existing.copy(
-                name = info.name.ifEmpty { existing.name },
-                transport = if (existing.transport == TransportType.UNKNOWN) info.transport else existing.transport,
+            existing.copy(
+                name = if (info.name.isNotBlank() && info.name != "(未知设备)") info.name else existing.name,
+                transport = mergeTransport(existing.transport, info),
                 rssi = if (info.rssi != 0) info.rssi else existing.rssi,
                 bonded = existing.bonded || info.bonded,
             )
-            deviceMap[info.address] = merged
         }
-        _devices.value = deviceMap.values.sortedWith(compareByDescending<BleDeviceInfo> { it.bonded }.thenByDescending { it.rssi })
+        if (merged == existing) return
+        deviceMap[info.address] = merged
+        publishDevices()
+    }
+
+    /** 传输类型合并：已有明确结论 > 名称推断 > 本次扫描结果 */
+    private fun mergeTransport(current: TransportType, info: BleDeviceInfo): TransportType = when {
+        current != TransportType.UNKNOWN -> current
+        else -> {
+            val hinted = nameTransportHint(info.name)
+            if (hinted != TransportType.UNKNOWN) hinted else info.transport
+        }
+    }
+
+    /**
+     * 稳定排序：已配对优先 → 名称 → 地址。
+     * 不按 RSSI 实时排序，避免扫描过程中列表反复跳动。
+     */
+    private fun publishDevices() {
+        val sorted = deviceMap.values.sortedWith(
+            compareByDescending<BleDeviceInfo> { it.bonded }
+                .thenBy { it.name.lowercase() }
+                .thenBy { it.address }
+        )
+        if (sorted != _devices.value) _devices.value = sorted
     }
 
     // ---------------- 连接 ----------------
@@ -237,11 +275,12 @@ object BluetoothManager : TransportCallback {
 
     private fun decideTransport(device: BleDeviceInfo): TransportType {
         val preset = SettingsRepo.modulePreset.value
-        return when {
-            preset.transport != TransportType.UNKNOWN -> preset.transport
-            device.transport != TransportType.UNKNOWN -> device.transport
-            else -> TransportType.UNKNOWN
-        }
+        if (preset.transport != TransportType.UNKNOWN) return preset.transport
+        // 历史成功记录优先，避免同一设备反复误判
+        SettingsRepo.transportHint(device.address)?.let { return it }
+        val hinted = nameTransportHint(device.name)
+        if (hinted != TransportType.UNKNOWN) return hinted
+        return device.transport
     }
 
     private fun connectBle(address: String) {
@@ -278,14 +317,31 @@ object BluetoothManager : TransportCallback {
         when (state) {
             ConnectionState.CONNECTED -> {
                 triedFallback = false
+                // 记录实际成功的方式，供下次连接直接复用
+                val used = when (currentTransport) {
+                    is BleTransport -> TransportType.BLE
+                    is ClassicTransport -> TransportType.CLASSIC
+                    else -> TransportType.UNKNOWN
+                }
+                pendingAddress?.let { SettingsRepo.setTransportHint(it, used) }
             }
             ConnectionState.FAILED -> {
-                // 自动模式回退：BLE 失败后尝试经典
-                if (!triedFallback && forceTransport == TransportType.UNKNOWN && currentTransport is BleTransport) {
+                // 自动模式双向回退：BLE 失败试经典，经典失败试 BLE（仅一次）
+                if (!triedFallback && forceTransport == TransportType.UNKNOWN) {
                     triedFallback = true
-                    log("BLE 失败，尝试经典 SPP…")
-                    currentTransport?.close()
-                    connectClassic(pendingAddress ?: return)
+                    when (currentTransport) {
+                        is BleTransport -> {
+                            log("BLE 连接失败，尝试经典 SPP…")
+                            currentTransport?.close()
+                            connectClassic(pendingAddress ?: return)
+                        }
+                        is ClassicTransport -> {
+                            log("经典 SPP 失败，尝试 BLE…")
+                            currentTransport?.close()
+                            connectBle(pendingAddress ?: return)
+                        }
+                        else -> _connectedName.value = ""
+                    }
                     return
                 }
                 _connectedName.value = ""

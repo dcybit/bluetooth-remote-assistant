@@ -154,7 +154,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("蓝牙遥控车 v1.4 · 支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配", color = Color(0xFF444444), fontSize = 11.sp)
+        Text("蓝牙遥控助手 v2.0 · 支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配", color = Color(0xFF444444), fontSize = 11.sp)
         Spacer(Modifier.height(20.dp))
     }
 

@@ -45,22 +45,26 @@ fun AppNav() {
     Scaffold(
         containerColor = Color.Black,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0E0E0E)) {
-                tabs.forEach { tab ->
-                    val selected = current == tab.route ||
-                        (tab.route == "home" && backStack?.destination?.hierarchy?.any { it.route == tab.route } == true)
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
-                    )
+            // 遥控器横屏沉浸模式下隐藏底部导航栏
+            if (!AppUiState.immersive) {
+                NavigationBar(containerColor = Color(0xFF0E0E0E)) {
+                    tabs.forEach { tab ->
+                        val selected = current == tab.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                if (current == tab.route) return@NavigationBarItem
+                                AppUiState.immersive = false
+                                nav.navigate(tab.route) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                        )
+                    }
                 }
             }
         },

@@ -71,6 +71,15 @@ object SettingsRepo {
     fun setDpad2(v: DpadConfig) = put("dpad2", dpadToJson(v).toString()) { _dpad2.value = v }
     fun setExtraButtons(v: List<ExtraButton>) = put("extras", extrasToJson(v).toString()) { _extraButtons.value = v }
 
+    /** 记录某地址上次成功使用的传输方式，减少后续识别出错 */
+    fun transportHint(address: String): TransportType? =
+        prefs.getString("t_$address", null)?.let { runCatching { TransportType.valueOf(it) }.getOrNull() }
+
+    fun setTransportHint(address: String, type: TransportType) {
+        if (type == TransportType.UNKNOWN) return
+        prefs.edit().putString("t_$address", type.name).apply()
+    }
+
     private fun put(key: String, value: String, block: () -> Unit) {
         prefs.edit().putString(key, value).apply(); block()
     }
