@@ -143,4 +143,4 @@ app/src/main/java/com/bluetooth/carremote/
 
 ## 许可
 
-本项目未附加开源许可证，如需使用请与作者联系。
+本项目基于 [MIT License](LICENSE) 开源，可自由使用、修改与分发，请保留原始版权声明。
