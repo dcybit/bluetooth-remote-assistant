@@ -21,5 +21,7 @@ class BluetoothViewModel : ViewModel() {
     fun startScan() = BluetoothManager.startScan()
     fun stopScan() = BluetoothManager.stopScan()
     fun connect(device: BleDeviceInfo) = BluetoothManager.connect(device)
+    fun connectByAddress(address: String) = BluetoothManager.connectByAddress(address)
+    fun isValidMacAddress(address: String): Boolean = BluetoothManager.isValidMacAddress(address)
     fun disconnect() = BluetoothManager.disconnect()
 }

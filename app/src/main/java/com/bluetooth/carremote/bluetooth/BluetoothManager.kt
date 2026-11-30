@@ -77,6 +77,10 @@ object BluetoothManager : TransportCallback {
     fun isBluetoothEnabled(): Boolean = adapter?.isEnabled == true
     fun getAdapter(): BluetoothAdapter? = adapter
 
+    /** MAC 地址校验：形如 3C:26:BE:AF:C1:D2，兼容冒号 / 短横线分隔 */
+    private val MAC_REGEX = Regex("^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+    fun isValidMacAddress(address: String): Boolean = MAC_REGEX.matches(address.trim().uppercase())
+
     // ---------------- 权限 ----------------
     fun hasScanPermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -275,6 +279,26 @@ object BluetoothManager : TransportCallback {
                 connectBle(device.address)
             }
         }
+    }
+
+    /**
+     * 手动按 MAC 地址直连：扫描列表不可见时（如部分 HC-05 模块）可直接连接。
+     * 传输类型留 UNKNOWN，由 decideTransport 结合历史 hint / 名称自动探测。
+     */
+    @SuppressLint("MissingPermission")
+    fun connectByAddress(address: String) {
+        val a = adapter ?: run { log("设备不支持蓝牙"); return }
+        val addr = address.trim().uppercase()
+        if (!isValidMacAddress(addr)) {
+            log("MAC 格式不正确: $address")
+            return
+        }
+        if (!isBluetoothEnabled()) {
+            log("蓝牙未开启，无法连接")
+            return
+        }
+        val name = runCatching { a.getRemoteDevice(addr).name }.getOrNull().orEmpty().ifBlank { addr }
+        connect(BleDeviceInfo(name = name, address = addr, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
     }
 
     private fun decideTransport(device: BleDeviceInfo): TransportType {

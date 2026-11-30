@@ -2,6 +2,7 @@ package com.bluetooth.carremote.ui.devices
 
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothSearching
@@ -26,18 +29,25 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,6 +67,19 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
     val state by vm.state.collectAsState()
     val connectedName by vm.connectedName.collectAsState()
     val btEnabled = remember { vm.isBluetoothEnabled() }
+    val context = LocalContext.current
+    var manualMac by remember { mutableStateOf("") }
+
+    fun doManualConnect() {
+        val trimmed = manualMac.trim()
+        when {
+            !vm.isValidMacAddress(trimmed) ->
+                Toast.makeText(context, "MAC 格式不正确，形如 3C:26:BE:AF:C1:D2", Toast.LENGTH_SHORT).show()
+            !vm.isBluetoothEnabled() ->
+                Toast.makeText(context, "请先开启蓝牙", Toast.LENGTH_SHORT).show()
+            else -> vm.connectByAddress(trimmed)
+        }
+    }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) vm.startScan()
@@ -120,6 +143,28 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             }
         }
 
+        Spacer(Modifier.height(8.dp))
+        SectionCard(title = "手动直连") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = manualMac,
+                    onValueChange = { manualMac = it },
+                    modifier = Modifier.weight(1f),
+                    textStyle = LocalTextStyle.current.copy(
+                        color = Color(0xFFEDEDED),
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    placeholder = { Text("输入 MAC，如 3C:26:BE:AF:C1:D2", color = Color(0xFF555555), fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { doManualConnect() }),
+                )
+                Spacer(Modifier.size(10.dp))
+                DarkButton("直连", onClick = { doManualConnect() })
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Text("设备列表（${devices.size}）", color = Color(0xFF9AA0A6), fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
