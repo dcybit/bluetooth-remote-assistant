@@ -1,5 +1,6 @@
 package com.bluetooth.carremote.ui.remote
 
+import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,6 +107,9 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
         }
     }
 
+    val isLandscape =
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     Column(
         Modifier
             .fillMaxSize()
@@ -117,28 +123,34 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
             Spacer(Modifier.height(6.dp))
         }
         // 顶栏
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = if (isLandscape) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { nav.popBackStack() }) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "退出", tint = Color(0xFFCCCCCC))
             }
             Text("遥控器", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            if (isLandscape) {
+                Spacer(Modifier.width(16.dp))
+                ConnectionBadge(state, connectedName)
+            }
             Spacer(Modifier.weight(1f))
             DarkButton(if (mode == RemoteViewModel.Mode.JOYSTICK) "摇杆" else "按键", onClick = {
                 vm.switchMode(if (mode == RemoteViewModel.Mode.JOYSTICK) RemoteViewModel.Mode.BUTTON else RemoteViewModel.Mode.JOYSTICK)
             })
         }
 
-        // 连接状态
-        SectionCard(title = "连接") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ConnectionBadge(state, connectedName)
-                Spacer(Modifier.weight(1f))
-                if (state != ConnectionState.CONNECTED) {
-                    TextButton(onClick = { nav.navigate("devices") }) { Text("去连接 ›", color = Color(0xFF3DDC84)) }
+        // 连接状态（横屏时已合并到顶栏，节省高度）
+        if (!isLandscape) {
+            SectionCard(title = "连接") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ConnectionBadge(state, connectedName)
+                    Spacer(Modifier.weight(1f))
+                    if (state != ConnectionState.CONNECTED) {
+                        TextButton(onClick = { nav.navigate("devices") }) { Text("去连接 ›", color = Color(0xFF3DDC84)) }
+                    }
                 }
             }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(8.dp))
 
         // 额外可配置按钮（可展开）
         Card(
@@ -147,7 +159,7 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isLandscape) 2.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("额外按钮（${extraButtons.size}）", color = Color(0xFFB0B0B0), fontSize = 13.sp)
@@ -190,7 +202,7 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (isLandscape) 4.dp else 10.dp))
 
         // 录制条
         Card(
@@ -198,7 +210,7 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
             colors = CardDefaults.cardColors(containerColor = if (recording) Color(0xFF2A1414) else Color(0xFF161616)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(if (isLandscape) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     if (recording) Icons.Filled.FiberManualRecord else Icons.Filled.FiberManualRecord,
                     null,
@@ -219,20 +231,20 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
 
         // 控制区
         if (mode == RemoteViewModel.Mode.JOYSTICK) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val j1 by vm.joy1.collectAsState()
-                    Joystick(deadzone = deadzone, onMove = { x, y -> vm.onJoystick1(x, y) })
-                    Text("摇杆1  ${j1.first},${j1.second}", color = Color(0xFF888888), fontSize = 11.sp)
+                    Joystick(size = if (isLandscape) 104.dp else 170.dp, deadzone = deadzone, onMove = { x, y -> vm.onJoystick1(x, y) })
+                    if (!isLandscape) Text("摇杆1  ${j1.first},${j1.second}", color = Color(0xFF888888), fontSize = 11.sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val j2 by vm.joy2.collectAsState()
-                    Joystick(deadzone = deadzone, onMove = { x, y -> vm.onJoystick2(x, y) })
-                    Text("摇杆2  ${j2.first},${j2.second}", color = Color(0xFF888888), fontSize = 11.sp)
+                    Joystick(size = if (isLandscape) 104.dp else 170.dp, deadzone = deadzone, onMove = { x, y -> vm.onJoystick2(x, y) })
+                    if (!isLandscape) Text("摇杆2  ${j2.first},${j2.second}", color = Color(0xFF888888), fontSize = 11.sp)
                 }
             }
         } else {
@@ -243,7 +255,7 @@ fun RemoteScreen(nav: androidx.navigation.NavController) {
             Spacer(Modifier.height(8.dp))
             Text("长按按键可配置指令", color = Color(0xFF666666), fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(if (isLandscape) 4.dp else 16.dp))
     }
 
     // 命名对话框
