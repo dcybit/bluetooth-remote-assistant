@@ -86,7 +86,7 @@ object BleUuidResolver {
         return null
     }
 
-    private fun isWritable(ch: BluetoothGattCharacteristic): Boolean {
+    fun isWritable(ch: BluetoothGattCharacteristic): Boolean {
         val props = ch.properties
         return (props and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
             (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0

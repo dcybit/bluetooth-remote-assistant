@@ -32,6 +32,7 @@ class BleTransport(
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            Log.i(TAG, "连接状态 newState=$newState status=$status")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 connectedOnce = true
                 callback.onState(ConnectionState.CONNECTING, "正在发现服务…")
@@ -53,9 +54,8 @@ class BleTransport(
                 return
             }
             resolved = r
-            // 请求更大 MTU
-            runCatching { g.requestMtu(247) }
-            // 启用通知
+            // 先启用通知，不并发请求 MTU：部分模块在 MTU 交换期间会丢弃后续 ATT 请求，
+            // 导致写入队列一直阻塞（writeCharacteristic 持续返回 false）
             r.notify?.let { enableNotification(g, it) }
             callback.onState(ConnectionState.CONNECTED, "已连接：${r.profileName}")
         }
@@ -79,27 +79,34 @@ class BleTransport(
             callback.onData(value)
         }
 
+        override fun onDescriptorWrite(
+            g: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int,
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.w(TAG, "通知使能失败 status=$status")
+        }
+
         override fun onCharacteristicWrite(
             g: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.w(TAG, "写入回调异常 status=$status")
             processNext()
         }
     }
 
     private fun enableNotification(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
         runCatching { g.setCharacteristicNotification(ch, true) }
-        val ccc = ch.getDescriptor(cccUuid)
-        if (ccc != null) {
-            ccc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    g.writeDescriptor(ccc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    g.writeDescriptor(ccc)
-                }
+        val ccc = ch.getDescriptor(cccUuid) ?: return
+        ccc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeDescriptor(ccc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            } else {
+                @Suppress("DEPRECATION")
+                g.writeDescriptor(ccc)
             }
         }
     }
@@ -144,15 +151,27 @@ class BleTransport(
             writing = false
             return
         }
-        val ch = r.write ?: run { writing = false; return }
-        ch.value = chunk
-        ch.writeType = BleUuidResolver.writeTypeFor(ch)
-        try {
-            g.writeCharacteristic(ch)
-        } catch (e: Exception) {
-            Log.e(TAG, "writeCharacteristic 失败", e)
-            writing = false
+        // 依次尝试本服务内的可写特征（部分模块 RX/TX 特征分离，首选特征可能拒写）
+        val candidates = mutableListOf<BluetoothGattCharacteristic>()
+        r.write?.let { candidates.add(it) }
+        r.service.characteristics.forEach {
+            if (it.uuid != r.write?.uuid && BleUuidResolver.isWritable(it)) candidates.add(it)
         }
+        for (ch in candidates) {
+            val preferred = BleUuidResolver.writeTypeFor(ch)
+            val types = if (preferred == BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) {
+                listOf(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+            } else {
+                listOf(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            }
+            for (t in types) {
+                ch.value = chunk
+                ch.writeType = t
+                if (runCatching { g.writeCharacteristic(ch) }.getOrDefault(false)) return
+            }
+        }
+        Log.w(TAG, "无可接受写入的特征")
+        writing = false
     }
 
     override fun disconnect() {

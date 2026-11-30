@@ -1,5 +1,6 @@
 package com.bluetooth.carremote.bluetooth
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothSocket
 import android.util.Log
@@ -26,18 +27,7 @@ class ClassicTransport(
                 val device = adapter.getRemoteDevice(address)
                 runCatching { adapter.cancelDiscovery() }
                 callback.onState(ConnectionState.CONNECTING, "正在建立 SPP 连接…")
-                var s = try {
-                    device.createRfcommSocketToServiceRecord(BleUuidResolver.SPP_CLASSIC_UUID)
-                } catch (e: Exception) {
-                    Log.w(TAG, "createRfcommSocketToServiceRecord 失败，尝试反射 fallback", e)
-                    try {
-                        @Suppress("UNCHECKED_CAST")
-                        val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
-                        m.invoke(device, 1) as BluetoothSocket
-                    } catch (e2: Exception) {
-                        throw e2
-                    }
-                }
+                val s = openSocket(device)
                 s.connect()
                 socket = s
                 out = s.outputStream
@@ -57,6 +47,41 @@ class ClassicTransport(
                 if (running) callback.onState(ConnectionState.DISCONNECTED, "连接已断开")
             }
         }.apply { start() }
+    }
+
+    /**
+     * 依次尝试三种 RFCOMM 建链方式。
+     * 部分模块（尤其克隆版 HC-05）在安全连接/SPP UUID 握手失败后，
+     * 用 insecure socket 或反射通道可以正常连通，因此逐个回退。
+     */
+    @SuppressLint("MissingPermission")
+    private fun openSocket(device: android.bluetooth.BluetoothDevice): BluetoothSocket {
+        val factories = listOf<() -> BluetoothSocket>(
+            { device.createRfcommSocketToServiceRecord(BleUuidResolver.SPP_CLASSIC_UUID) },
+            { device.createInsecureRfcommSocketToServiceRecord(BleUuidResolver.SPP_CLASSIC_UUID) },
+            {
+                val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                m.invoke(device, 1) as BluetoothSocket
+            },
+        )
+        var lastError: Exception? = null
+        for (i in factories.indices) {
+            val candidate = try {
+                factories[i]()
+            } catch (e: Exception) {
+                lastError = e
+                continue
+            }
+            try {
+                candidate.connect()
+                return candidate
+            } catch (e: Exception) {
+                lastError = e
+                Log.w(TAG, "RFCOMM 建链方式 ${i + 1} 失败", e)
+                runCatching { candidate.close() }
+            }
+        }
+        throw lastError ?: IOException("无法建立 SPP 连接")
     }
 
     override fun write(data: ByteArray): Boolean {
