@@ -31,9 +31,9 @@ private data class Tab(val route: String, val label: String, val icon: androidx.
 
 private val tabs = listOf(
     Tab("home", "主页", Icons.Filled.Home),
-    Tab("remote", "遥控", Icons.Filled.SportsEsports),
     Tab("devices", "蓝牙", Icons.Filled.Bluetooth),
     Tab("debug", "调试", Icons.Filled.Terminal),
+    Tab("remote", "遥控", Icons.Filled.SportsEsports),
 )
 
 @Composable
