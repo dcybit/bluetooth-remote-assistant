@@ -1,0 +1,25 @@
+package com.mecanum.car.viewmodel
+
+import androidx.lifecycle.ViewModel
+import com.mecanum.car.bluetooth.BluetoothManager
+import com.mecanum.car.data.BleDeviceInfo
+import com.mecanum.car.data.ConnectionState
+import kotlinx.coroutines.flow.StateFlow
+
+class BluetoothViewModel : ViewModel() {
+    val devices: StateFlow<List<BleDeviceInfo>> = BluetoothManager.devices
+    val scanning: StateFlow<Boolean> = BluetoothManager.scanning
+    val state: StateFlow<ConnectionState> = BluetoothManager.state
+    val connectedName: StateFlow<String> = BluetoothManager.connectedName
+    val logs = BluetoothManager.logs
+
+    fun isBluetoothEnabled(): Boolean = BluetoothManager.isBluetoothEnabled()
+    fun hasScanPermission(): Boolean = BluetoothManager.hasScanPermission()
+    fun requiredPermissions(): Array<String> = BluetoothManager.requiredPermissions()
+    fun bondedDevices(): List<BleDeviceInfo> = BluetoothManager.bondedDevices()
+
+    fun startScan() = BluetoothManager.startScan()
+    fun stopScan() = BluetoothManager.stopScan()
+    fun connect(device: BleDeviceInfo) = BluetoothManager.connect(device)
+    fun disconnect() = BluetoothManager.disconnect()
+}
