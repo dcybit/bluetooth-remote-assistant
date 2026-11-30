@@ -47,48 +47,8 @@ object ProfileRepo {
         prefs.edit().putString(KEY, toJson(list).toString()).apply()
     }
 
-    // ---------------- 默认配置 ----------------
-    private fun defaults(): List<RemoteProfile> = listOf(
-        RemoteProfile(
-            id = "default_portrait_joy", name = "默认 · 双摇杆", landscape = false, builtin = true,
-            components = listOf(
-                ControlComponent("p1", ControlKind.JOYSTICK, "左摇杆", "J1,{x},{y}", x = 0.0f, y = 0.26f, size = 150),
-                ControlComponent("p2", ControlKind.JOYSTICK, "右摇杆", "J2,{x},{y}", x = 0.63f, y = 0.26f, size = 150),
-            ),
-        ),
-        RemoteProfile(
-            id = "default_portrait_dpad", name = "默认 · 十字按键", landscape = false, builtin = true,
-            components = listOf(
-                ControlComponent("u", ControlKind.BUTTON, "上", "F", x = 0.34f, y = 0.02f, size = 76),
-                ControlComponent("l", ControlKind.BUTTON, "左", "L", x = 0.06f, y = 0.22f, size = 76),
-                ControlComponent("c", ControlKind.BUTTON, "停", "S", x = 0.34f, y = 0.22f, size = 76),
-                ControlComponent("r", ControlKind.BUTTON, "右", "R", x = 0.62f, y = 0.22f, size = 76),
-                ControlComponent("d", ControlKind.BUTTON, "下", "B", x = 0.34f, y = 0.42f, size = 76),
-            ),
-        ),
-        RemoteProfile(
-            id = "default_land_joy", name = "默认 · 双摇杆", landscape = true, builtin = true,
-            components = listOf(
-                ControlComponent("p1", ControlKind.JOYSTICK, "左摇杆", "J1,{x},{y}", x = 0.03f, y = 0.12f, size = 150),
-                ControlComponent("p2", ControlKind.JOYSTICK, "右摇杆", "J2,{x},{y}", x = 0.55f, y = 0.12f, size = 150),
-            ),
-        ),
-        RemoteProfile(
-            id = "default_land_dpad", name = "默认 · 十字按键", landscape = true, builtin = true,
-            components = listOf(
-                ControlComponent("u", ControlKind.BUTTON, "上", "F", x = 0.10f, y = 0.02f, size = 70),
-                ControlComponent("l", ControlKind.BUTTON, "左", "L", x = 0.02f, y = 0.26f, size = 70),
-                ControlComponent("c", ControlKind.BUTTON, "停", "S", x = 0.10f, y = 0.26f, size = 70),
-                ControlComponent("r", ControlKind.BUTTON, "右", "R", x = 0.18f, y = 0.26f, size = 70),
-                ControlComponent("d", ControlKind.BUTTON, "下", "B", x = 0.10f, y = 0.50f, size = 70),
-                ControlComponent("u2", ControlKind.BUTTON, "上", "f", x = 0.62f, y = 0.02f, size = 70),
-                ControlComponent("l2", ControlKind.BUTTON, "左", "l", x = 0.54f, y = 0.26f, size = 70),
-                ControlComponent("c2", ControlKind.BUTTON, "停", "s", x = 0.62f, y = 0.26f, size = 70),
-                ControlComponent("r2", ControlKind.BUTTON, "右", "r", x = 0.70f, y = 0.26f, size = 70),
-                ControlComponent("d2", ControlKind.BUTTON, "下", "b", x = 0.62f, y = 0.50f, size = 70),
-            ),
-        ),
-    )
+    // ---------------- 默认配置（已清空，全部由用户自定义） ----------------
+    private fun defaults(): List<RemoteProfile> = emptyList()
 
     // ---------------- JSON ----------------
     private fun toJson(list: List<RemoteProfile>): JSONArray = JSONArray().apply {
@@ -106,6 +66,9 @@ object ProfileRepo {
                             put("label", c.label)
                             put("cmd", c.cmd)
                             put("cmdLong", c.cmdLong)
+                            if (!c.macroId.isNullOrEmpty()) put("macroId", c.macroId)
+                            put("deadzone", c.deadzone)
+                            put("rateMs", c.rateMs)
                             put("x", c.x.toDouble())
                             put("y", c.y.toDouble())
                             put("size", c.size)
@@ -139,6 +102,9 @@ object ProfileRepo {
                         x = c.optDouble("x", 0.2).toFloat(),
                         y = c.optDouble("y", 0.4).toFloat(),
                         size = c.optInt("size", 96),
+                        macroId = c.optString("macroId").takeIf { it.isNotEmpty() },
+                        deadzone = c.optInt("deadzone", 8),
+                        rateMs = c.optLong("rateMs", 60L),
                     )
                 },
             )

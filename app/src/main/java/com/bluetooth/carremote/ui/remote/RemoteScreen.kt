@@ -5,9 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +64,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.bluetooth.carremote.data.ControlComponent
 import com.bluetooth.carremote.data.ControlKind
+import com.bluetooth.carremote.data.MacroRepo
 import com.bluetooth.carremote.data.ProfileRepo
 import com.bluetooth.carremote.data.RemoteProfile
 import com.bluetooth.carremote.ui.AppUiState
@@ -86,6 +85,7 @@ fun RemoteScreen(nav: NavController) {
     val state by vm.state.collectAsState()
     val connectedName by vm.connectedName.collectAsState()
     val profiles by ProfileRepo.profiles.collectAsState()
+    val macros by MacroRepo.macros.collectAsState()
     val recording by vm.recording.collectAsState()
     val recordCount by vm.recordCount.collectAsState()
     val toast by vm.toast.collectAsState()
@@ -99,17 +99,19 @@ fun RemoteScreen(nav: NavController) {
 
     var showMacroDialog by remember { mutableStateOf(false) }
     var macroName by remember { mutableStateOf("") }
+    var macroAddTarget by remember { mutableStateOf<RemoteProfile?>(null) }
     var menuTarget by remember { mutableStateOf<RemoteProfile?>(null) }
     var renameTarget by remember { mutableStateOf<RemoteProfile?>(null) }
     var renameText by remember { mutableStateOf("") }
 
     val active = profiles.firstOrNull { it.id == activeId }
 
-    fun applyOrientation(landscape: Boolean) {
+    fun applyImmersive(landscape: Boolean) {
         activity?.requestedOrientation = if (landscape)
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        AppUiState.immersive = landscape
-        setSystemBars(activity, hidden = landscape)
+        // 统一沉浸式：隐藏底部导航栏 + 系统栏
+        AppUiState.immersive = true
+        setSystemBars(activity, hidden = true)
     }
 
     fun exitAll() {
@@ -121,8 +123,8 @@ fun RemoteScreen(nav: NavController) {
     LaunchedEffect(page, active?.landscape, editing?.landscape) {
         when (page) {
             RemotePage.LIST -> exitAll()
-            RemotePage.CONTROL -> applyOrientation(active?.landscape == true)
-            RemotePage.EDITOR -> applyOrientation(editing?.landscape == true)
+            RemotePage.CONTROL -> applyImmersive(active?.landscape == true)
+            RemotePage.EDITOR -> applyImmersive(editing?.landscape == true)
         }
     }
 
@@ -167,14 +169,20 @@ fun RemoteScreen(nav: NavController) {
                         profile = active,
                         state = state,
                         connectedName = connectedName,
+                        macros = macros,
                         recording = recording,
                         recordCount = recordCount,
                         toast = toast,
                         onSend = { vm.sendCommand(it) },
+                        onRunMacro = { vm.runMacro(it) },
                         onExit = { page = RemotePage.LIST; activeId = null },
                         onEdit = { editing = active; page = RemotePage.EDITOR },
                         onRecordToggle = {
-                            if (recording) showMacroDialog = true else vm.startRecording()
+                            if (recording) {
+                                // 录制结束 —— 让用户选一个 profile 把宏加进去
+                                macroAddTarget = active
+                                showMacroDialog = true
+                            } else vm.startRecording()
                         },
                         onCancelRecord = { vm.cancelRecording() },
                     )
@@ -188,6 +196,7 @@ fun RemoteScreen(nav: NavController) {
                 if (current != null) {
                     EditorPage(
                         profile = current,
+                        macros = macros,
                         onChange = { editing = it },
                         onExit = {
                             page = if (activeId == current.id) RemotePage.CONTROL else RemotePage.LIST
@@ -210,21 +219,41 @@ fun RemoteScreen(nav: NavController) {
             onDismissRequest = { showMacroDialog = false },
             title = { Text("保存宏", color = Color.White) },
             text = {
-                OutlinedTextField(
-                    value = macroName,
-                    onValueChange = { macroName = it },
-                    label = { Text("宏名称") },
-                    singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = macroName,
+                        onValueChange = { macroName = it },
+                        label = { Text("宏名称") },
+                        singleLine = true,
+                    )
+                    Text("将自动作为宏按钮添加到当前配置", color = Color(0xFF888888), fontSize = 12.sp)
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.stopRecording(macroName)
+                    val name = macroName.trim().ifEmpty { "宏 ${System.currentTimeMillis() % 10000}" }
+                    vm.stopRecording(name)
+                    // 自动把宏按钮加到目标 profile
+                    val target = macroAddTarget
+                    if (target != null) {
+                        val macroId = MacroRepo.macros.value.lastOrNull()?.id
+                        if (!macroId.isNullOrEmpty()) {
+                            val newBtn = ControlComponent(
+                                id = ProfileRepo.newIdForComponent(),
+                                kind = ControlKind.MACRO,
+                                label = name,
+                                x = 0.5f, y = 0.8f, size = 100,
+                                macroId = macroId,
+                            )
+                            ProfileRepo.save(target.copy(components = target.components + newBtn))
+                        }
+                    }
                     showMacroDialog = false
                     macroName = ""
+                    macroAddTarget = null
                 }) { Text("保存", color = ACCENT) }
             },
-            dismissButton = { TextButton(onClick = { showMacroDialog = false }) { Text("取消", color = Color(0xFF888888)) } },
+            dismissButton = { TextButton(onClick = { showMacroDialog = false; macroAddTarget = null }) { Text("取消", color = Color(0xFF888888)) } },
         )
     }
 
@@ -302,7 +331,7 @@ private fun RemoteListPage(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { ModeTitle("竖屏模式", "默认竖屏，显示底部导航栏") }
+            item { ModeTitle("竖屏模式", "默认竖屏，进入后隐藏导航栏") }
             items(profiles.filter { !it.landscape }, key = { it.id }) { p ->
                 ProfileRow(p, onOpen, onEdit, onLongPress)
             }
@@ -329,7 +358,6 @@ private fun ModeTitle(title: String, desc: String) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProfileRow(
     p: RemoteProfile,
@@ -342,7 +370,9 @@ private fun ProfileRow(
         colors = CardDefaults.cardColors(containerColor = CARD_BG2),
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = { onOpen(p) }, onLongClick = { onLongPress(p) }),
+            .then(
+                Modifier.clickable { onOpen(p) }
+            ),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.SportsEsports, null, tint = ACCENT, modifier = Modifier.size(22.dp))
@@ -350,7 +380,7 @@ private fun ProfileRow(
             Column(Modifier.weight(1f)) {
                 Text(p.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    "${p.components.size} 个组件" + if (p.builtin) " · 内置" else "",
+                    "${p.components.size} 个组件",
                     color = Color(0xFF777777), fontSize = 11.sp,
                 )
             }
@@ -387,10 +417,12 @@ private fun ControlPage(
     profile: RemoteProfile,
     state: com.bluetooth.carremote.data.ConnectionState,
     connectedName: String,
+    macros: List<com.bluetooth.carremote.data.Macro>,
     recording: Boolean,
     recordCount: Int,
     toast: String?,
     onSend: (String) -> Unit,
+    onRunMacro: (String) -> Unit,
     onExit: () -> Unit,
     onEdit: () -> Unit,
     onRecordToggle: () -> Unit,
@@ -428,6 +460,7 @@ private fun ControlPage(
                 components = profile.components,
                 editable = false,
                 onSend = onSend,
+                onRunMacro = onRunMacro,
             )
         }
     }
@@ -438,6 +471,7 @@ private fun ControlPage(
 @Composable
 private fun EditorPage(
     profile: RemoteProfile,
+    macros: List<com.bluetooth.carremote.data.Macro>,
     onChange: (RemoteProfile) -> Unit,
     onExit: () -> Unit,
     onSave: () -> Unit,
@@ -459,12 +493,24 @@ private fun EditorPage(
                 ControlKind.JOYSTICK -> "J,{x},{y}"
                 ControlKind.SLIDER_H, ControlKind.SLIDER_V -> "V,{v}"
                 ControlKind.SPRING_H, ControlKind.SPRING_V -> "S,{v}"
+                ControlKind.MACRO -> ""
             },
             x = x, y = y,
-            size = if (kind == ControlKind.JOYSTICK) 140 else 84,
+            size = if (kind == ControlKind.JOYSTICK) 140 else if (kind == ControlKind.MACRO) 100 else 84,
         )
         onChange(profile.copy(components = profile.components + c))
         selectedId = c.id
+        // 如果加的是宏按钮，弹出配置对话框让用户绑定宏
+        if (kind == ControlKind.MACRO) {
+            configTarget = c
+        }
+    }
+
+    fun moveComponent(id: String, x: Float, y: Float) {
+        val updated = profile.components.map {
+            if (it.id == id) it.copy(x = x, y = y) else it
+        }
+        onChange(profile.copy(components = updated))
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -475,7 +521,7 @@ private fun EditorPage(
             IconButton(onClick = onExit) { Icon(Icons.Filled.ArrowBack, "退出", tint = Color(0xFFCCCCCC)) }
             Column(Modifier.weight(1f)) {
                 Text(profile.name + " · 自定义", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("点击空白处添加组件，点击组件可配置", color = Color(0xFF666666), fontSize = 11.sp)
+                Text("组件可拖拽移动，轻触组件可配置", color = Color(0xFF666666), fontSize = 11.sp)
             }
             DarkButton("保存", onClick = onSave)
         }
@@ -485,11 +531,12 @@ private fun EditorPage(
                 editable = true,
                 onSend = {},
                 selectedId = selectedId,
-                onTapComponent = { configTarget = it; selectedId = it.id },
+                onTapComponent = { c -> configTarget = c; selectedId = c.id },
                 onTapBlank = { x, y ->
                     pendingPos = x to y
                     showKindPicker = true
                 },
+                onMoveComponent = { id, x, y -> moveComponent(id, x, y) },
             )
             if (!drawer) {
                 IconButton(
@@ -602,6 +649,7 @@ private fun EditorPage(
     configTarget?.let { c ->
         ComponentConfigDialog(
             c = c,
+            macros = macros,
             onDismiss = { configTarget = null },
             onSave = { updated ->
                 onChange(profile.copy(components = profile.components.map { if (it.id == updated.id) updated else it }))
@@ -618,6 +666,7 @@ private fun EditorPage(
 @Composable
 private fun ComponentConfigDialog(
     c: ControlComponent,
+    macros: List<com.bluetooth.carremote.data.Macro>,
     onDismiss: () -> Unit,
     onSave: (ControlComponent) -> Unit,
     onDelete: () -> Unit,
@@ -626,36 +675,99 @@ private fun ComponentConfigDialog(
     var cmd by remember { mutableStateOf(c.cmd) }
     var cmdLong by remember { mutableStateOf(c.cmdLong) }
     var size by remember { mutableStateOf(c.size.toFloat()) }
+    var macroId by remember { mutableStateOf(c.macroId) }
+    var deadzone by remember { mutableStateOf(c.deadzone.toFloat()) }
+    var rateMs by remember { mutableStateOf(c.rateMs.toFloat()) }
 
     AlertDialog(
         containerColor = Color(0xFF1C1C1C),
         onDismissRequest = onDismiss,
         title = { Text("${c.kind.label} 配置", color = Color.White) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("名称") }, singleLine = true)
-                OutlinedTextField(
-                    value = cmd, onValueChange = { cmd = it }, singleLine = true,
-                    label = { Text("指令（摇杆用 {x}/{y}，拖动条用 {v}）") },
-                )
-                if (c.kind == ControlKind.BUTTON || c.kind == ControlKind.TOGGLE) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+
+                // ── 组件规格说明 ──
+                ComponentSpecCard(c.kind)
+
+                OutlinedTextField(value = label, onValueChange = { label = it },
+                    label = { Text("显示名称", color = Color(0xFFAAAAAA)) }, singleLine = true)
+
+                if (c.kind == ControlKind.MACRO) {
+                    // 宏组件
+                    Text("绑定宏（点击下方宏即执行其录制的所有步骤）", color = Color(0xFFAAAAAA), fontSize = 12.sp)
+                    if (macros.isEmpty()) {
+                        Text("暂无宏，请先在遥控页录制。", color = Color(0xFF666666), fontSize = 12.sp)
+                    } else {
+                        macros.forEach { m ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                    .clickable { macroId = m.id }.padding(vertical = 8.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val selected = macroId == m.id
+                                Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp))
+                                    .background(if (selected) ACCENT else Color(0xFF444444)))
+                                Spacer(Modifier.width(10.dp))
+                                Text(m.name, color = if (selected) Color.White else Color(0xFFCCCCCC),
+                                    fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                Text("${m.steps.size}步", color = Color(0xFF777777), fontSize = 11.sp)
+                            }
+                        }
+                        if (macroId != null) Row(Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { macroId = null }) {
+                                Text("取消绑定", color = Color(0xFFE57373))
+                            }
+                        }
+                    }
+                } else {
+                    // 指令输入
                     OutlinedTextField(
-                        value = cmdLong, onValueChange = { cmdLong = it }, singleLine = true,
-                        label = { Text(if (c.kind == ControlKind.BUTTON) "长按指令（可留空）" else "关闭指令") },
+                        value = cmd, onValueChange = { cmd = it }, singleLine = true,
+                        label = { Text("指令模板", color = Color(0xFFAAAAAA)) },
+                        supportingText = { Text(cmdHintFor(c.kind), color = Color(0xFF777777), fontSize = 11.sp) },
                     )
+                    if (c.kind == ControlKind.BUTTON || c.kind == ControlKind.TOGGLE) {
+                        OutlinedTextField(
+                            value = cmdLong, onValueChange = { cmdLong = it }, singleLine = true,
+                            label = { Text(if (c.kind == ControlKind.BUTTON) "长按指令（可留空）" else "关闭指令（toggle 关闭时发送）", color = Color(0xFFAAAAAA)) },
+                        )
+                    }
                 }
-                Text("尺寸：${size.toInt()} dp", color = Color(0xFFAAAAAA), fontSize = 12.sp)
-                androidx.compose.material3.Slider(
-                    value = size,
-                    onValueChange = { size = it },
-                    valueRange = 48f..220f,
-                )
+
+                // 摇杆死区（仅 360° 摇杆）
+                if (c.kind == ControlKind.JOYSTICK) {
+                    Text("摇杆死区：${deadzone.toInt()} dp  （手指距中心 ≤ 此距离时一律视为 0,0）",
+                        color = Color(0xFFAAAAAA), fontSize = 12.sp)
+                    androidx.compose.material3.Slider(value = deadzone,
+                        onValueChange = { deadzone = it }, valueRange = 0f..40f, steps = 8)
+                }
+
+                // 节流间隔（摇杆/拖动条/回中摇杆）
+                if (c.kind == ControlKind.JOYSTICK ||
+                    c.kind == ControlKind.SLIDER_H || c.kind == ControlKind.SLIDER_V ||
+                    c.kind == ControlKind.SPRING_H || c.kind == ControlKind.SPRING_V) {
+                    Text("发送节流间隔：${rateMs.toInt()} ms（两个发送指令之间至少等待这么久）",
+                        color = Color(0xFFAAAAAA), fontSize = 12.sp)
+                    androidx.compose.material3.Slider(value = rateMs,
+                        onValueChange = { rateMs = it }, valueRange = 20f..300f, steps = 13)
+                }
+
+                Text("组件尺寸（= 触摸触发区域 = 视觉显示大小）：${size.toInt()} dp", color = Color(0xFFAAAAAA), fontSize = 12.sp)
+                androidx.compose.material3.Slider(value = size,
+                    onValueChange = { size = it }, valueRange = 48f..260f)
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(c.copy(label = label, cmd = cmd, cmdLong = cmdLong, size = size.toInt())) }) {
-                Text("保存", color = ACCENT)
-            }
+            TextButton(onClick = {
+                onSave(
+                    c.copy(
+                        label = label, cmd = cmd, cmdLong = cmdLong,
+                        size = size.toInt(), macroId = macroId,
+                        deadzone = deadzone.toInt().coerceIn(0, 60),
+                        rateMs = rateMs.toLong().coerceIn(10L, 1000L),
+                    )
+                )
+            }) { Text("保存", color = ACCENT) }
         },
         dismissButton = {
             Row {
@@ -664,6 +776,64 @@ private fun ComponentConfigDialog(
             }
         },
     )
+}
+
+/** 每种组件的"操作 ↔ 发送信息"关系说明卡片 */
+@Composable
+private fun ComponentSpecCard(kind: ControlKind) {
+    val (title, body) = when (kind) {
+        ControlKind.BUTTON -> "按钮" to
+                "按下立即发送一次指令。模板 {cmd}。"
+        ControlKind.TOGGLE -> "开关" to
+                "点击切换开/关状态。开 → 发送 {cmd}；关 → 发送 {cmdLong}。"
+        ControlKind.JOYSTICK -> "摇杆（360°）" to
+                "手指在组件范围内任意方向拖动即实时发送 {x} {y}。\n" +
+                "· 原点（中心）发送 0,0\n" +
+                "· 拖到边缘 {x}/{y} 按比例发送 ±100\n" +
+                "· 指令模板示例：J,{x},{y}\n" +
+                "· 组件 size 越大 → 可拖动范围越大，但输出仍是 -100 ~ 100\n" +
+                "· 松手自动归零"
+        ControlKind.SLIDER_H -> "横向拖动条（递增 0→100）" to
+                "在组件范围内左右拖动。\n" +
+                "· 左端 = 0，右端 = 100，线性比例\n" +
+                "· 指令模板示例：S,{v}\n" +
+                "· 组件 size 不影响输出值"
+        ControlKind.SLIDER_V -> "竖向拖动条（递增 0→100）" to
+                "在组件范围内上下拖动。\n" +
+                "· 下端 = 0，上端 = 100，线性比例\n" +
+                "· 指令模板示例：S,{v}"
+        ControlKind.SPRING_H -> "横向回中摇杆（对称 -100 ↔ 100）" to
+                "在组件范围内左右拖动。\n" +
+                "· 中心 = 0；向右拉 → +100；向左拉 → -100\n" +
+                "· 松手自动发送 0（回中）\n" +
+                "· 指令模板示例：L,{v}"
+        ControlKind.SPRING_V -> "竖向回中摇杆（对称 -100 ↔ 100）" to
+                "在组件范围内上下拖动。\n" +
+                "· 中心 = 0；向上拉 → +100；向下拉 → -100\n" +
+                "· 松手自动发送 0（回中）"
+        ControlKind.MACRO -> "宏按钮" to
+                "点击即执行绑定宏。宏由遥控页的\"宏录制\"按钮录制生成，\n" +
+                "录制时所有发出的指令被依次记录为宏步骤。"
+    }
+
+    Box(
+        Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF222A26))
+            .padding(10.dp),
+    ) {
+        Column {
+            Text(title, color = ACCENT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(body, color = Color(0xFFC5E0CC), fontSize = 11.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+private fun cmdHintFor(kind: ControlKind): String = when (kind) {
+    ControlKind.JOYSTICK -> "可用 {x} {y} 占位（-100~100），默认 \"J,{x},{y}\""
+    ControlKind.SLIDER_H, ControlKind.SLIDER_V -> "可用 {v} 占位（0~100），默认 \"S,{v}\""
+    ControlKind.SPRING_H, ControlKind.SPRING_V -> "可用 {v} 占位（-100~100），默认 \"P,{v}\""
+    else -> "直接写要发送的字符串"
 }
 
 /* ---------------- 工具 ---------------- */

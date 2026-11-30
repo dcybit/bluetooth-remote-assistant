@@ -1,9 +1,7 @@
 package com.bluetooth.carremote.ui.remote
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -16,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -36,11 +35,16 @@ import com.bluetooth.carremote.data.ControlKind
 import kotlin.math.roundToInt
 
 private val ACCENT = Color(0xFF3DDC84)
+private val FG = Color(0xFFE6E6E6)
+private val DIM = Color(0xFF777777)
+private val TRACK_BG = Color(0xFF2A2A2A)
+private val TRACK_FILL = Color(0xFF3DDC84)
+private val SPRING_CENTER = Color(0xFF555555)
 
-/**
- * 组件画布：按相对坐标摆放组件。
- * [editable] 为 true 时不发送指令，点击组件回调 [onTapComponent]，点击空白回调 [onTapBlank]。
- */
+/* ============================================================
+ *               画布骨架（摆放 + 编辑/控制分流）
+ * ============================================================ */
+
 @Composable
 fun ControlCanvas(
     components: List<ControlComponent>,
@@ -50,40 +54,175 @@ fun ControlCanvas(
     selectedId: String? = null,
     onTapComponent: ((ControlComponent) -> Unit)? = null,
     onTapBlank: ((Float, Float) -> Unit)? = null,
+    onMoveComponent: ((String, Float, Float) -> Unit)? = null,
+    onRunMacro: ((String) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val w = maxWidth
-        val h = maxHeight
+        val w = maxWidth.value
+        val h = maxHeight.value
+
         // 空白处点击（编辑模式用于新建组件）
         Box(
-            Modifier
-                .fillMaxSize()
-                .then(
-                    if (editable && onTapBlank != null) {
-                        Modifier.pointerInput(Unit) {
-                            detectTapGestures { off ->
-                                val sw = size.width.toFloat().coerceAtLeast(1f)
-                                val sh = size.height.toFloat().coerceAtLeast(1f)
-                                onTapBlank.invoke(
-                                    (off.x / sw).coerceIn(0f, 1f),
-                                    (off.y / sh).coerceIn(0f, 1f),
-                                )
-                            }
+            Modifier.fillMaxSize().then(
+                if (editable && onTapBlank != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures { off ->
+                            onTapBlank.invoke(
+                                (off.x / size.width).coerceIn(0f, 1f),
+                                (off.y / size.height).coerceIn(0f, 1f),
+                            )
                         }
-                    } else Modifier
-                ),
+                    }
+                } else Modifier
+            ),
         )
+
         components.forEach { c ->
-            val s = c.size.dp
-            val ox = (w.value - c.size).coerceAtLeast(0f) * c.x
-            val oy = (h.value - c.size).coerceAtLeast(0f) * c.y
-            Box(Modifier.offset(x = ox.dp, y = oy.dp)) {
-                ControlItem(
-                    c = c,
-                    editable = editable,
-                    selected = c.id == selectedId,
-                    onSend = onSend,
-                    onTap = { onTapComponent?.invoke(c) },
+            val sPx = c.size.toFloat()
+            val maxX = (w - sPx).coerceAtLeast(0f)
+            val maxY = (h - sPx).coerceAtLeast(0f)
+            val density = LocalDensity.current
+            val oxDp = with(density) { (c.x * maxX).toDp() }
+            val oyDp = with(density) { (c.y * maxY).toDp() }
+            // 画布总 dp 尺寸
+            val canvasDpW = w
+            val canvasDpH = h
+            val compDpSize = c.size.toFloat()
+
+            Box(Modifier.offset(x = oxDp, y = oyDp)) {
+                if (editable) {
+                    EditablePlacedComponent(
+                        c = c,
+                        selected = c.id == selectedId,
+                        canvasW = canvasDpW,
+                        canvasH = canvasDpH,
+                        onTap = { onTapComponent?.invoke(c) },
+                        onMovedRelativeDp = { dx, dy ->
+                            // dx/dy 是手指拖动的 dp 增量
+                            val newX = computeNewRel(c.x, dx, canvasDpW, compDpSize)
+                            val newY = computeNewRel(c.y, dy, canvasDpH, compDpSize)
+                            onMoveComponent?.invoke(c.id, newX, newY)
+                        },
+                    )
+                } else {
+                    ControlItemRuntime(c = c, onSend = onSend, onRunMacro = onRunMacro)
+                }
+            }
+        }
+    }
+}
+
+/* ============================================================
+ *               编辑模式：静态预览 + 拖拽换位置
+ * ============================================================ */
+
+/**
+ * 编辑模式下的组件。父 Box 已把它 offset 到画布正确位置，这里只负责：
+ *   - size/corner/background 视觉呈现
+ *   - pointerInput 处理 drag（回调节点给外层：画布相对坐标）+ 轻触（选中配置）
+ * 画布尺寸 [canvasW] [canvasH]（单位 dp）用于把绝对位移转为 0~1 的相对坐标。
+ */
+@Composable
+private fun EditablePlacedComponent(
+    c: ControlComponent,
+    selected: Boolean,
+    canvasW: Float,
+    canvasH: Float,
+    onTap: () -> Unit,
+    onMovedRelativeDp: (dx: Float, dy: Float) -> Unit,
+) {
+    var dragOffsetPx by remember(c.id) { mutableStateOf(Offset.Zero) }
+    val density = LocalDensity.current
+
+    Box(
+        Modifier
+            .size(c.size.dp)
+            .offset { androidx.compose.ui.unit.IntOffset(dragOffsetPx.x.roundToInt(), dragOffsetPx.y.roundToInt()) }
+            .clip(shapeFor(c.kind))
+            .then(if (selected) Modifier.background(Color(0x333DDC84)) else Modifier)
+            .pointerInput(c.id) {
+                detectDragGestures(
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragOffsetPx = Offset(
+                            dragOffsetPx.x + dragAmount.x,
+                            dragOffsetPx.y + dragAmount.y,
+                        )
+                    },
+                    onDragEnd = {
+                        val dxDp = dragOffsetPx.x / density.density
+                        val dyDp = dragOffsetPx.y / density.density
+                        dragOffsetPx = Offset.Zero
+                        onMovedRelativeDp(dxDp, dyDp)
+                    },
+                    onDragCancel = { dragOffsetPx = Offset.Zero },
+                )
+            }
+            .pointerInput(c.id, selected) { detectTapGestures { onTap() } },
+    ) {
+        StaticPreview(c, selected)
+    }
+}
+
+private fun computeNewRel(
+    currentRel: Float,
+    deltaDp: Float,
+    canvasSizeDp: Float,
+    componentSizeDp: Float,
+): Float {
+    val total = (canvasSizeDp - componentSizeDp).coerceAtLeast(0f)
+    if (total <= 0f) return currentRel.coerceIn(0f, 1f)
+    return (currentRel + deltaDp / total).coerceIn(0f, 1f)
+}
+
+@Composable
+private fun StaticPreview(c: ControlComponent, selected: Boolean) {
+    val contentBg = when (c.kind) {
+        ControlKind.SLIDER_H, ControlKind.SLIDER_V -> Color(0xFF1A1A1A)
+        ControlKind.SPRING_H, ControlKind.SPRING_V -> Color(0xFF1A1A1A)
+        ControlKind.JOYSTICK -> Color(0xFF1F2A24)
+        ControlKind.MACRO -> Color(0xFF2A1F3A)
+        else -> Color(0xFF222222)
+    }
+
+    Box(
+        Modifier.fillMaxSize().clip(shapeFor(c.kind)).background(contentBg),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (c.kind) {
+            ControlKind.JOYSTICK -> {
+                Canvas(Modifier.fillMaxSize()) {
+                    val cx = size.width / 2f; val cy = size.height / 2f
+                    val r = minOf(cx, cy) * 0.6f
+                    drawCircle(Color(0xFF444444), radius = r, center = Offset(cx, cy))
+                    drawCircle(ACCENT, radius = r * 0.45f, center = Offset(cx, cy))
+                }
+            }
+            ControlKind.SLIDER_H -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = false, fromZero = true, markerPos = 0.4f)
+            ControlKind.SLIDER_V -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = true, fromZero = true, markerPos = 0.3f)
+            ControlKind.SPRING_H -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = false, fromZero = false, markerPos = 0f)
+            ControlKind.SPRING_V -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = true, fromZero = false, markerPos = 0f)
+            ControlKind.MACRO -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(c.label.ifEmpty { "宏" }, color = Color(0xFFE0D0FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
+            }
+            ControlKind.BUTTON -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(c.label.ifEmpty { "按钮" }, color = FG, fontSize = if (c.size >= 80) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
+            }
+            ControlKind.TOGGLE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(c.label.ifEmpty { "开关" }, color = Color(0xFFCCCCCC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("关", color = DIM, fontSize = 11.sp)
+            }
+        }
+
+        if (selected) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    color = ACCENT,
+                    topLeft = Offset(2f, 2f),
+                    size = Size(size.width - 4f, size.height - 4f),
+                    style = Stroke(width = 3f),
                 )
             }
         }
@@ -91,222 +230,345 @@ fun ControlCanvas(
 }
 
 @Composable
-private fun ControlItem(
-    c: ControlComponent,
-    editable: Boolean,
-    selected: Boolean,
-    onSend: (String) -> Unit,
-    onTap: () -> Unit,
+private fun SliderTrackPreview(
+    modifier: Modifier,
+    vertical: Boolean,
+    fromZero: Boolean,
+    markerPos: Float,
 ) {
-    val s = c.size.dp
-    when (c.kind) {
-        ControlKind.BUTTON -> ControlButton(c, s, editable, selected, onSend, onTap)
-        ControlKind.TOGGLE -> ControlToggle(c, s, editable, selected, onSend, onTap)
-        ControlKind.JOYSTICK -> {
-            if (editable) {
-                EditableBox(c, s, selected, onTap) {
-                    Joystick(size = s, deadzone = 0, onMove = { _, _ -> })
-                }
+    Canvas(modifier) {
+        if (vertical) {
+            val cx = size.width / 2f
+            val top = size.height * 0.15f; val bottom = size.height * 0.85f
+            drawLine(TRACK_BG, Offset(cx, top), Offset(cx, bottom), strokeWidth = 12f)
+            if (fromZero) {
+                val markerY = bottom - (bottom - top) * markerPos
+                drawLine(TRACK_FILL, Offset(cx, bottom), Offset(cx, markerY), strokeWidth = 12f)
+                drawCircle(ACCENT, radius = 16f, center = Offset(cx, markerY))
             } else {
-                Joystick(size = s, deadzone = 6, onMove = { x, y ->
-                    val text = c.cmd.ifEmpty { "{x},{y}" }
-                        .replace("{x}", x.toString()).replace("{y}", y.toString())
-                    onSend(text)
-                })
+                drawCircle(SPRING_CENTER, radius = 16f, center = Offset(cx, size.height / 2f))
+            }
+        } else {
+            val cy = size.height / 2f
+            val left = size.width * 0.15f; val right = size.width * 0.85f
+            drawLine(TRACK_BG, Offset(left, cy), Offset(right, cy), strokeWidth = 12f)
+            if (fromZero) {
+                val markerX = left + (right - left) * markerPos
+                drawLine(TRACK_FILL, Offset(left, cy), Offset(markerX, cy), strokeWidth = 12f)
+                drawCircle(ACCENT, radius = 16f, center = Offset(markerX, cy))
+            } else {
+                drawCircle(SPRING_CENTER, radius = 16f, center = Offset(size.width / 2f, cy))
             }
         }
-        ControlKind.SLIDER_H, ControlKind.SPRING_H -> AxisControl(c, s, editable, selected, vertical = false, onSend, onTap)
-        ControlKind.SLIDER_V, ControlKind.SPRING_V -> AxisControl(c, s, editable, selected, vertical = true, onSend, onTap)
     }
 }
 
-@Composable
-private fun EditableBox(
-    c: ControlComponent,
-    s: androidx.compose.ui.unit.Dp,
-    selected: Boolean,
-    onTap: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        Modifier
-            .size(s)
-            .clip(RoundedCornerShape(14.dp))
-            .then(if (selected) Modifier.background(Color(0x2A3DDC84)) else Modifier)
-            .combinedTap(onTap),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-        if (c.label.isNotEmpty()) {
-            Text(
-                c.label,
-                color = ACCENT, fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Modifier.combinedTap(onTap: () -> Unit): Modifier = this.then(
-    Modifier.pointerInput(onTap) { detectTapGestures { onTap() } }
+private fun shapeFor(kind: ControlKind) = RoundedCornerShape(
+    when (kind) {
+        ControlKind.JOYSTICK -> 50
+        ControlKind.BUTTON -> 16
+        ControlKind.TOGGLE -> 16
+        else -> 14
+    }.dp
 )
 
-@OptIn(ExperimentalFoundationApi::class)
+/* ============================================================
+ *               控制模式：完整交互
+ * ============================================================ */
+
 @Composable
-private fun ControlButton(
-    c: ControlComponent,
-    s: androidx.compose.ui.unit.Dp,
-    editable: Boolean,
-    selected: Boolean,
-    onSend: (String) -> Unit,
-    onTap: () -> Unit,
-) {
-    var pressed by remember { mutableStateOf(false) }
+private fun ControlItemRuntime(c: ControlComponent, onSend: (String) -> Unit, onRunMacro: ((String) -> Unit)?) {
+    when (c.kind) {
+        ControlKind.BUTTON -> RuntimeButton(c, onSend)
+        ControlKind.TOGGLE -> RuntimeToggle(c, onSend)
+        ControlKind.JOYSTICK -> RuntimeJoystick(c, onSend)
+        ControlKind.SLIDER_H -> RuntimeSlider(c, vertical = false, onSend)
+        ControlKind.SLIDER_V -> RuntimeSlider(c, vertical = true, onSend)
+        ControlKind.SPRING_H -> RuntimeSpring(c, vertical = false, onSend)
+        ControlKind.SPRING_V -> RuntimeSpring(c, vertical = true, onSend)
+        ControlKind.MACRO -> RuntimeMacroButton(c, onRunMacro)
+    }
+}
+
+// 节流器：返回 true 表示可以发送
+private fun canSend(lastSend: Long, rateMs: Long): Pair<Boolean, Long> {
+    val now = System.currentTimeMillis()
+    return (now - lastSend >= rateMs) to now
+}
+
+@Composable
+private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
+    var pressed by androidx.compose.runtime.mutableStateOf(false)
     Box(
-        Modifier
-            .size(s)
-            .clip(RoundedCornerShape(if (s.value >= 90) 18.dp else 12.dp))
+        Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (pressed) Color(0xFF2E4636) else Color(0xFF222222))
-            .then(if (selected) Modifier.background(Color(0x2A3DDC84)) else Modifier)
-            .combinedClickable(
-                onClick = {
-                    if (editable) onTap()
-                    else if (c.cmd.isNotEmpty()) onSend(c.cmd)
-                },
-                onLongClick = {
-                    if (editable) onTap()
-                    else if (c.cmdLong.isNotEmpty()) onSend(c.cmdLong)
-                },
-                onLongClickLabel = "发送长按指令",
-            ),
+            .pointerInput(c.id) {
+                detectTapGestures(
+                    onTap = { pressed = false; if (c.cmd.isNotEmpty()) onSend(c.cmd) },
+                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                c.label.ifEmpty { "按钮" },
-                color = Color(0xFFE6E6E6),
-                fontSize = if (s.value >= 80) 16.sp else 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            )
-            if (!editable && c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
+            Text(c.label.ifEmpty { "按钮" }, color = FG,
+                fontSize = if (c.size >= 80) 16.sp else 13.sp,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
         }
     }
 }
 
 @Composable
-private fun ControlToggle(
-    c: ControlComponent,
-    s: androidx.compose.ui.unit.Dp,
-    editable: Boolean,
-    selected: Boolean,
-    onSend: (String) -> Unit,
-    onTap: () -> Unit,
-) {
-    var on by remember { mutableStateOf(false) }
+private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
+    var on by androidx.compose.runtime.mutableStateOf(false)
     Box(
-        Modifier
-            .size(s)
-            .clip(RoundedCornerShape(16.dp))
+        Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (on) Color(0xFF1F3A2A) else Color(0xFF222222))
-            .then(if (selected) Modifier.background(Color(0x2A3DDC84)) else Modifier)
-            .combinedTap {
-                if (editable) onTap() else {
+            .pointerInput(c.id) {
+                detectTapGestures {
                     on = !on
-                    onSend(if (on) c.cmd else c.cmdLong)
+                    val text = if (on) c.cmd else c.cmdLong
+                    if (text.isNotEmpty()) onSend(text)
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(c.label.ifEmpty { "开关" }, color = if (on) ACCENT else Color(0xFFCCCCCC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(if (on) "开" else "关", color = if (on) ACCENT else Color(0xFF777777), fontSize = 11.sp)
+            Text(c.label.ifEmpty { "开关" }, color = if (on) ACCENT else Color(0xFFCCCCCC),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (on) "开" else "关", color = if (on) ACCENT else DIM, fontSize = 11.sp)
         }
     }
 }
 
-/** 拖动条 / 回中摇杆：横向或竖向 */
+/** 摇杆：范围 -100~100，死区可配，节流间隔可配。输出严格基于画布内触摸位置 / 画布半径。 */
 @Composable
-private fun AxisControl(
-    c: ControlComponent,
-    s: androidx.compose.ui.unit.Dp,
-    editable: Boolean,
-    selected: Boolean,
-    vertical: Boolean,
-    onSend: (String) -> Unit,
-    onTap: () -> Unit,
-) {
-    val spring = c.kind == ControlKind.SPRING_H || c.kind == ControlKind.SPRING_V
-    var value by remember { mutableFloatStateOf(if (spring) 0f else 0f) }
-    var lastSend = remember { 0L }
+private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
+    var lastSend by remember { mutableStateOf(0L) }
+    var offset by remember(c.id) { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
-    val trackPx = with(density) { (s - 28.dp).toPx() }
-
-    fun emit(v: Float) {
-        if (editable) return
-        val now = System.currentTimeMillis()
-        if (now - lastSend < 60) return
-        lastSend = now
-        val shown = if (spring) (v * 100).roundToInt() else ((v + 1f) / 2f * 100f).roundToInt()
-        val tpl = c.cmd.ifEmpty { "{v}" }
-        onSend(tpl.replace("{v}", shown.toString()))
-    }
+    val boxPx = with(density) { c.size.dp.toPx() }
+    val radiusPx = boxPx / 2f
+    // 把手半径占圆的 34%，有效活动半径 = 大圆半径 - 把手半径
+    val knobPx = radiusPx * 0.34f
+    val maxR = (radiusPx - knobPx).coerceAtLeast(1f)
+    val deadPx = with(density) { c.deadzone.dp.toPx() }
 
     Box(
-        Modifier
-            .size(s)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF1A1A1A))
-            .then(if (selected) Modifier.background(Color(0x2A3DDC84)) else Modifier),
-        contentAlignment = Alignment.Center,
+        Modifier.size(c.size.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1F2A24)),
     ) {
-        Canvas(Modifier.size(s)) {
-            val cx = if (vertical) size.width / 2f else size.width / 2f
-            val cy = size.height / 2f
-            val half = trackPx / 2f
-            if (vertical) {
-                drawLine(Color(0xFF333333), Offset(cx, cy - half), Offset(cx, cy + half), strokeWidth = 10f)
-                drawCircle(Color(0xFF3DDC84), radius = 18f, center = Offset(cx, cy + value * half))
-            } else {
-                drawLine(Color(0xFF333333), Offset(cx - half, cy), Offset(cx + half, cy), strokeWidth = 10f)
-                drawCircle(Color(0xFF3DDC84), radius = 18f, center = Offset(cx + value * half, cy))
-            }
-        }
-        if (c.label.isNotEmpty()) {
-            Text(c.label, color = Color(0xFF888888), fontSize = 10.sp, modifier = Modifier.align(Alignment.TopCenter))
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width / 2f; val cy = size.height / 2f
+            val rr = minOf(cx, cy)
+            drawCircle(Color(0xFF1C1C1C), radius = rr)
+            drawCircle(Color(0xFF2A2A2A), radius = rr - 6f)
+            drawCircle(Color(0xFF444444), radius = rr * 0.58f)
+            // 死区指示（非常浅的圈）
+            drawCircle(Color(0x223DDC84), radius = deadPx, center = Offset(cx, cy))
+            // 把手
+            drawCircle(Color(0xFF333333), radius = knobPx + 4f, center = Offset(cx, cy) + offset)
+            drawCircle(ACCENT, radius = knobPx, center = Offset(cx, cy) + offset)
         }
         Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(editable, vertical, spring) {
-                    if (editable) {
-                        detectTapGestures { onTap() }
-                    } else {
-                        detectDragGestures(
-                            onDragStart = { off ->
-                                val center = size.width / 2f
-                                val p = if (vertical) (off.y - center) else (off.x - center)
-                                val half = trackPx / 2f
-                                value = if (spring) (p / half).coerceIn(-1f, 1f)
-                                else ((p / half)).coerceIn(-1f, 1f)
-                                emit(value)
-                            },
-                            onDragEnd = {
-                                if (spring) { value = 0f; emit(0f) }
-                            },
-                            onDragCancel = { if (spring) { value = 0f; emit(0f) } },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                val center = size.width / 2f
-                                val p = if (vertical) (change.position.y - center) else (change.position.x - center)
-                                val half = trackPx / 2f
-                                value = (p / half).coerceIn(-1f, 1f)
-                                emit(value)
-                            },
-                        )
-                    }
-                },
+            Modifier.fillMaxSize().pointerInput(c.id) {
+                detectDragGestures(
+                    onDragStart = { offset = Offset.Zero },
+                    onDragEnd = {
+                        offset = Offset.Zero
+                        onSend(buildJoystickCmd(c, 0, 0))
+                    },
+                    onDragCancel = {
+                        offset = Offset.Zero
+                        onSend(buildJoystickCmd(c, 0, 0))
+                    },
+                    onDrag = { change, drag ->
+                        change.consume()
+                        val nextLocal = offset + drag
+                        val len = nextLocal.getDistance()
+                        val clamped = if (len > maxR && len > 0f) nextLocal * (maxR / len) else nextLocal
+                        offset = clamped
+
+                        // 把手中心在画布内的绝对位置
+                        val knobCenterAbs = Offset(size.width / 2f + clamped.x, size.height / 2f + clamped.y)
+                        // 计算距中心距离（死区判定用）
+                        val dist = clamped.getDistance()
+                        val (ok, now) = canSend(lastSend, c.rateMs)
+                        if (!ok) return@detectDragGestures
+                        lastSend = now
+
+                        if (dist <= deadPx) {
+                            onSend(buildJoystickCmd(c, 0, 0))
+                        } else {
+                            val nx = (clamped.x / maxR * 100f).roundToInt().coerceIn(-100, 100)
+                            val ny = (-clamped.y / maxR * 100f).roundToInt().coerceIn(-100, 100)
+                            onSend(buildJoystickCmd(c, nx, ny))
+                        }
+                    },
+                )
+            },
         )
+    }
+}
+
+private fun buildJoystickCmd(c: ControlComponent, x: Int, y: Int): String {
+    val tpl = c.cmd.ifEmpty { "{x},{y}" }
+    return tpl.replace("{x}", x.toString()).replace("{y}", y.toString())
+}
+
+/** 拖动条：0→100 递增。起点 = 最左/最下，终点 = 最右/最上。UI 是从起点到当前位置的填充条。 */
+@Composable
+private fun RuntimeSlider(c: ControlComponent, vertical: Boolean, onSend: (String) -> Unit) {
+    var value01 by remember(c.id) { mutableStateOf(0f) }   // 0~1 比例
+    var lastSend by remember { mutableStateOf(0L) }
+
+    Box(
+        Modifier.size(c.size.dp).clip(shapeFor(c.kind)).background(Color(0xFF1A1A1A)),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val trackStartPx: Float
+            val trackEndPx: Float
+            val markerPx: Float
+            if (vertical) {
+                val cx = size.width / 2f
+                val top = size.height * 0.15f; val bottom = size.height * 0.85f
+                drawLine(TRACK_BG, Offset(cx, top), Offset(cx, bottom), strokeWidth = 12f)
+                // 从 bottom（0）到 top（1）递增
+                markerPx = bottom - (bottom - top) * value01
+                drawLine(TRACK_FILL, Offset(cx, bottom), Offset(cx, markerPx), strokeWidth = 12f)
+                drawCircle(ACCENT, radius = 16f, center = Offset(cx, markerPx))
+            } else {
+                val cy = size.height / 2f
+                val left = size.width * 0.15f; val right = size.width * 0.85f
+                drawLine(TRACK_BG, Offset(left, cy), Offset(right, cy), strokeWidth = 12f)
+                markerPx = left + (right - left) * value01
+                drawLine(TRACK_FILL, Offset(left, cy), Offset(markerPx, cy), strokeWidth = 12f)
+                drawCircle(ACCENT, radius = 16f, center = Offset(markerPx, cy))
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().pointerInput(c.id, vertical) {
+                detectDragGestures(
+                    onDragStart = { onMoveSlider(c, it, vertical, size.width.toFloat(), size.height.toFloat(), onSend) { v -> value01 = v; lastSend = System.currentTimeMillis() } },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val v = if (vertical) {
+                            val bottom = size.height * 0.85f; val top = size.height * 0.15f
+                            ((bottom - change.position.y) / (bottom - top)).coerceIn(0f, 1f)
+                        } else {
+                            val left = size.width * 0.15f; val right = size.width * 0.85f
+                            ((change.position.x - left) / (right - left)).coerceIn(0f, 1f)
+                        }
+                        value01 = v
+                        val (ok, now) = canSend(lastSend, c.rateMs)
+                        if (!ok) return@detectDragGestures
+                        lastSend = now
+                        val pct = (v * 100f).roundToInt()
+                        val tpl = c.cmd.ifEmpty { "{v}" }
+                        onSend(tpl.replace("{v}", pct.toString()))
+                    },
+                )
+            },
+        )
+    }
+}
+
+private fun onMoveSlider(
+    c: ControlComponent,
+    pos: Offset,
+    vertical: Boolean,
+    wPx: Float,
+    hPx: Float,
+    onSend: (String) -> Unit,
+    updateValue: (Float) -> Unit,
+) {
+    val v = if (vertical) {
+        val bottom = hPx * 0.85f; val top = hPx * 0.15f
+        ((bottom - pos.y) / (bottom - top)).coerceIn(0f, 1f)
+    } else {
+        val left = wPx * 0.15f; val right = wPx * 0.85f
+        ((pos.x - left) / (right - left)).coerceIn(0f, 1f)
+    }
+    updateValue(v)
+    val pct = (v * 100f).roundToInt()
+    val tpl = c.cmd.ifEmpty { "{v}" }
+    onSend(tpl.replace("{v}", pct.toString()))
+}
+
+/** 回中摇杆（对称 -100 ↔ 100）：起点中心，往一端拉越远值越大，松手归零。 */
+@Composable
+private fun RuntimeSpring(c: ControlComponent, vertical: Boolean, onSend: (String) -> Unit) {
+    var value by remember(c.id) { mutableStateOf(0f) }   // -1 ~ 1
+    var lastSend by remember { mutableStateOf(0L) }
+    var dragging by remember { mutableStateOf(false) }
+
+    Box(
+        Modifier.size(c.size.dp).clip(shapeFor(c.kind)).background(Color(0xFF1A1A1A)),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val trackLen = if (vertical) size.height * 0.7f else size.width * 0.7f
+            val cx = size.width / 2f; val cy = size.height / 2f
+            if (vertical) {
+                drawLine(TRACK_BG, Offset(cx, cy - trackLen / 2), Offset(cx, cy + trackLen / 2), strokeWidth = 12f)
+                drawLine(TRACK_FILL, Offset(cx, cy), Offset(cx, cy + value * trackLen / 2), strokeWidth = 12f)
+                drawCircle(SPRING_CENTER, radius = 12f, center = Offset(cx, cy))
+                drawCircle(ACCENT, radius = 16f, center = Offset(cx, cy + value * trackLen / 2))
+            } else {
+                drawLine(TRACK_BG, Offset(cx - trackLen / 2, cy), Offset(cx + trackLen / 2, cy), strokeWidth = 12f)
+                drawLine(TRACK_FILL, Offset(cx, cy), Offset(cx + value * trackLen / 2, cy), strokeWidth = 12f)
+                drawCircle(SPRING_CENTER, radius = 12f, center = Offset(cx, cy))
+                drawCircle(ACCENT, radius = 16f, center = Offset(cx + value * trackLen / 2, cy))
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().pointerInput(c.id, vertical) {
+                detectDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = {
+                        dragging = false; value = 0f
+                        val tpl = c.cmd.ifEmpty { "{v}" }; onSend(tpl.replace("{v}", "0"))
+                    },
+                    onDragCancel = {
+                        dragging = false; value = 0f
+                        val tpl = c.cmd.ifEmpty { "{v}" }; onSend(tpl.replace("{v}", "0"))
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val center = if (vertical) size.height / 2f else size.width / 2f
+                        val halfLen = if (vertical) size.height * 0.35f else size.width * 0.35f
+                        val raw = if (vertical) change.position.y - center else change.position.x - center
+                        val v = (raw / halfLen).coerceIn(-1f, 1f)
+                        value = v
+                        val (ok, now) = canSend(lastSend, c.rateMs); if (!ok) return@detectDragGestures
+                        lastSend = now
+                        val pct = (v * 100f).roundToInt().coerceIn(-100, 100)
+                        val tpl = c.cmd.ifEmpty { "{v}" }; onSend(tpl.replace("{v}", pct.toString()))
+                    },
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Unit)?) {
+    var pressed by androidx.compose.runtime.mutableStateOf(false)
+    Box(
+        Modifier.size(c.size.dp).clip(shapeFor(c.kind))
+            .background(if (pressed) Color(0xFF3A2A4F) else Color(0xFF2A1F3A))
+            .pointerInput(c.id) {
+                detectTapGestures(
+                    onTap = { pressed = false; if (!c.macroId.isNullOrEmpty()) onRunMacro?.invoke(c.macroId) },
+                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(c.label.ifEmpty { "宏" }, color = Color(0xFFE0D0FF),
+                fontSize = if (c.size >= 80) 15.sp else 13.sp,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
+        }
     }
 }

@@ -53,12 +53,13 @@ fun AppNav() {
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                if (current == tab.route) return@NavigationBarItem
                                 AppUiState.immersive = false
+                                if (current == tab.route) return@NavigationBarItem
+                                // 不使用 saveState/restoreState：保存的状态会把设置页等弹出页面
+                                // 恢复到起始页之上，导致点「主页」仍显示旧的设置页
                                 nav.navigate(tab.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    popUpTo(nav.graph.findStartDestination().id) { inclusive = false }
                                     launchSingleTop = true
-                                    restoreState = true
                                 }
                             },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
