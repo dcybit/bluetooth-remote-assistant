@@ -729,7 +729,7 @@ private fun ComponentConfigDialog(
 
                 OutlinedTextField(value = label, onValueChange = { label = it.take(MAX_LABEL_LENGTH) },
                     label = { Text("显示名称", color = Color(0xFFAAAAAA)) },
-                    supportingText = { Text("${label.length}/$MAX_LABEL_LENGTH 个字符（除空格外按奇偶均分两行，每行最多 8 个）", color = Color(0xFF777777), fontSize = 11.sp) },
+                    supportingText = { Text("${label.length}/$MAX_LABEL_LENGTH 个字符（除空格外 ≤8 个显示一行；9~16 个按奇偶均分两行，每行最多 8 个）", color = Color(0xFF777777), fontSize = 11.sp) },
                     singleLine = true)
 
                 if (c.kind == ControlKind.MACRO) {
@@ -789,8 +789,8 @@ private fun ComponentConfigDialog(
                         Column {
                             Text("固定摇杆（关闭瞬移跟随）", color = Color.White, fontSize = 13.sp)
                             Text(
-                                if (fixed) "开启：摇杆始终以组件中心为圆心，手指从中心拖动"
-                                else "关闭：手指首次触摸时把手瞬移到手指位置，然后跟随手指",
+                                if (fixed) "开启：圆心固定在组件原处，手指在圆内拖动把手"
+                                else "关闭：手指按下时整个摇杆瞬移到手指处，松手后回到原处",
                                 color = Color(0xFF777777), fontSize = 11.sp
                             )
                         }

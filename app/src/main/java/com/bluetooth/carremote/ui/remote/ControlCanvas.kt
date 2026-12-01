@@ -2,6 +2,8 @@ package com.bluetooth.carremote.ui.remote
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -52,19 +54,21 @@ private const val LABEL_MAX_PER_LINE = 8
 private const val LABEL_MAX_TOTAL = 16
 
 /**
- * 把组件 label 拆成两行显示：
- * 先剥去空白字符得到有效文本；有效字符数为偶数时上下均分，为奇数时上行比下行多 1；
- * 每行最多 8 字符，总有效字符上限 16（超出截断）。
+ * 把组件 label 拆成显示行（先剥去空白字符，总有效字符上限 16）：
+ * - 有效字符数 ≤ 8：单行显示（不拆行）；
+ * - 有效字符数 > 8：拆两行，偶数时上下均分，奇数时上行比下行多 1，每行最多 8 字符。
+ * 返回值第二项为空表示只显示一行。
  */
 private fun splitLabel(label: String): Pair<String, String> {
     val s = label.filter { !it.isWhitespace() }
     if (s.isEmpty()) return "" to ""
     val limited = if (s.length > LABEL_MAX_TOTAL) s.substring(0, LABEL_MAX_TOTAL) else s
     val n = limited.length
+    if (n <= LABEL_MAX_PER_LINE) return limited to ""
     val up = (n + 1) / 2       // ceil(n/2)：偶数 n 时 = n/2，奇数 n 时 = (n+1)/2
     val down = n - up          // floor(n/2)：偶数 n 时 = n/2，奇数 n 时 = (n-1)/2
     val upLine = limited.substring(0, up.coerceAtMost(LABEL_MAX_PER_LINE))
-    val downLine = if (down > 0) limited.substring(up, (up + down).coerceAtMost(up + LABEL_MAX_PER_LINE)) else ""
+    val downLine = limited.substring(up, (up + down).coerceAtMost(up + LABEL_MAX_PER_LINE))
     return upLine to downLine
 }
 
@@ -430,11 +434,22 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
     }
 }
 
-/** 摇杆：范围 -100~100，死区可配，节流间隔可配。输出严格基于画布内触摸位置 / 画布半径。 */
+/**
+ * 摇杆：范围 -100~100，死区可配，节流间隔可配。
+ *
+ * 交互：
+ * - 手指按下（不等拖动阈值）即生效：非固定模式下整个摇杆瞬移到手指处、以手指为圆心，松手后回到原处；
+ *   固定模式下圆心始终是组件中心，按下时把手直接跳到手指位置。
+ * - 手指在圆内：把手中心跟随手指；
+ * - 手指移出圆外：把手被夹在边界上，与圆心、手指共线（方向不变，模长截断为最大活动半径）。
+ */
 @Composable
 private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
     var lastSend by remember { mutableStateOf(0L) }
-    var offset by remember(c.id) { mutableStateOf(Offset.Zero) }
+    /** 把手相对"当前圆心"的偏移 */
+    var knob by remember(c.id) { mutableStateOf(Offset.Zero) }
+    /** 非固定模式下的临时圆心；null 表示圆形处于组件原处 */
+    var anchor by remember(c.id) { mutableStateOf<Offset?>(null) }
     val density = LocalDensity.current
     val boxPx = with(density) { c.size.dp.toPx() }
     val radiusPx = boxPx / 2f
@@ -442,70 +457,72 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
     val maxR = (radiusPx - knobPx).coerceAtLeast(1f)
     val deadPx = with(density) { c.deadzone.dp.toPx() }
 
-    /**
-     * 把一个期望偏移（手指相对中心的 Offset）夹到有效活动圆内。
-     * - 圆内（|v| ≤ maxR）→ 直接使用（手指在哪把手在哪）
-     * - 圆外（|v| > maxR）→ 投影到边界（把手在"圆心-手指"连线的圆上）
-     */
+    /** 圆内原样返回，圆外按"圆心→手指"方向投影到边界 */
     fun clampToMaxR(v: Offset): Offset {
         val len = v.getDistance()
         return if (len > maxR && len > 0f) v * (maxR / len) else v
     }
 
-    fun sendOnce(targetOffset: Offset) {
-        val dist = targetOffset.getDistance()
+    fun sendOnce(v: Offset) {
         val (ok, now) = canSend(lastSend, c.rateMs)
         if (!ok) return
         lastSend = now
-        if (dist <= deadPx) {
+        if (v.getDistance() <= deadPx) {
             onSend(buildJoystickCmd(c, 0, 0))
         } else {
-            val nx = (targetOffset.x / maxR * 100f).roundToInt().coerceIn(-100, 100)
-            val ny = (-targetOffset.y / maxR * 100f).roundToInt().coerceIn(-100, 100)
+            val nx = (v.x / maxR * 100f).roundToInt().coerceIn(-100, 100)
+            val ny = (-v.y / maxR * 100f).roundToInt().coerceIn(-100, 100)
             onSend(buildJoystickCmd(c, nx, ny))
         }
     }
 
-    Box(
-        Modifier.size(c.size.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1F2A24)),
-    ) {
+    Box(Modifier.size(c.size.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val cx = size.width / 2f; val cy = size.height / 2f
             val rr = minOf(cx, cy)
-            drawCircle(Color(0xFF1C1C1C), radius = rr)
-            drawCircle(Color(0xFF2A2A2A), radius = rr - 6f)
-            drawCircle(Color(0xFF444444), radius = rr * 0.58f)
-            drawCircle(Color(0x223DDC84), radius = deadPx, center = Offset(cx, cy))
-            drawCircle(Color(0xFF333333), radius = knobPx + 4f, center = Offset(cx, cy) + offset)
-            drawCircle(ACCENT, radius = knobPx, center = Offset(cx, cy) + offset)
+            val center = anchor ?: Offset(cx, cy)
+            // 组件底座（始终画在原处，便于识别组件位置）
+            drawCircle(Color(0xFF1F2A24), radius = rr, center = Offset(cx, cy))
+            // 圆形范围：非固定模式下会跟随手指瞬移
+            drawCircle(Color(0xFF1C1C1C), radius = rr, center = center)
+            drawCircle(Color(0xFF2A2A2A), radius = rr - 6f, center = center)
+            drawCircle(Color(0xFF444444), radius = rr * 0.58f, center = center)
+            drawCircle(Color(0x223DDC84), radius = deadPx, center = center)
+            // 把手
+            drawCircle(Color(0xFF333333), radius = knobPx + 4f, center = center + knob)
+            drawCircle(ACCENT, radius = knobPx, center = center + knob)
         }
         Box(
             Modifier.fillMaxSize().pointerInput(c.id, c.fixed) {
-                val boxCenter = Offset(size.width / 2f, size.height / 2f)
-                detectDragGestures(
-                    /** 首次触摸：非 fixed → 把手瞬移到手指点；fixed → 把手保持在中心 */
-                    onDragStart = { fingerPos ->
-                        val target = if (c.fixed) Offset.Zero else clampToMaxR(fingerPos - boxCenter)
-                        offset = target
-                        lastSend = 0L  // 重置节流计时，确保立即发一次
-                        sendOnce(target)
-                    },
-                    onDragEnd = {
-                        offset = Offset.Zero
-                        onSend(buildJoystickCmd(c, 0, 0))
-                    },
-                    onDragCancel = {
-                        offset = Offset.Zero
-                        onSend(buildJoystickCmd(c, 0, 0))
-                    },
-                    /** 每次移动都按手指绝对位置重算，实现圆内跟随 + 圆外夹边共线 */
-                    onDrag = { change, _ ->
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val home = Offset(size.width / 2f, size.height / 2f)
+                    // 固定模式：圆心固定在组件中心；非固定模式：整个摇杆瞬移到手指处
+                    val center = if (c.fixed) home else down.position
+                    anchor = if (c.fixed) null else center
+                    knob = clampToMaxR(down.position - center)
+                    lastSend = 0L   // 重置节流计时，按下立即发一次
+                    sendOnce(knob)
+
+                    val pointerId = down.id
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
                         change.consume()
-                        val target = clampToMaxR(change.position - boxCenter)
-                        offset = target
-                        sendOnce(target)
-                    },
-                )
+                        knob = clampToMaxR(change.position - center)
+                        sendOnce(knob)
+                    }
+
+                    // 松手：把手回中、圆形回原处，并发送归零指令
+                    knob = Offset.Zero
+                    anchor = null
+                    onSend(buildJoystickCmd(c, 0, 0))
+                }
             },
         )
     }
