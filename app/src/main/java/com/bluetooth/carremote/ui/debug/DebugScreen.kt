@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -127,7 +128,7 @@ fun DebugScreen(nav: NavController) {
     val keyword by DebugConsole.keyword.collectAsStateWithLifecycle()
     val language by SettingsRepo.language.collectAsStateWithLifecycle()
 
-    val visible = remember(entries, filter, keyword) {
+    val visible = remember(entries, filter, keyword, showHex) {
         val dir = filter.dir
         val kw = keyword.trim()
         entries.filter { entry ->
@@ -171,12 +172,6 @@ fun DebugScreen(nav: NavController) {
                 if (scrolling && backward) DebugConsole.pauseAutoScroll()
             }
     }
-    // 手动滑回底部后恢复跟随
-    LaunchedEffect(listState) {
-        snapshotFlow { !listState.isScrollInProgress && !listState.canScrollForward }
-            .collect { atBottom -> if (atBottom) DebugConsole.resumeAutoScroll() }
-    }
-
     fun copyText(text: String, tip: String = "已复制") {
         if (text.isEmpty()) {
             Toast.makeText(context, "暂无可复制内容", Toast.LENGTH_SHORT).show()
@@ -246,7 +241,12 @@ fun DebugScreen(nav: NavController) {
             onFilter = { DebugConsole.setFilter(it) },
             onToggleHex = { DebugConsole.setHexDisplay(!showHex) },
             onToggleAutoScroll = {
-                if (autoScroll) DebugConsole.pauseAutoScroll() else DebugConsole.resumeAutoScroll()
+                if (autoScroll) {
+                    DebugConsole.pauseAutoScroll()
+                } else {
+                    DebugConsole.resumeAutoScroll()
+                    if (visible.isNotEmpty()) scope.launch { listState.scrollToItem(visible.lastIndex) }
+                }
             },
             onCopyAll = { copyText(DebugConsole.snapshot(), "全部日志已复制") },
             onShare = {
@@ -297,7 +297,8 @@ fun DebugScreen(nav: NavController) {
                     Toast.makeText(context, "十六进制格式无效", Toast.LENGTH_SHORT).show()
                 } else {
                     val crc = CRC32().apply { update(bytes) }.value
-                    DebugConsole.onInputChange("$input  CRC32=%08X".format(crc))
+                    val base = input.replace(Regex("\\s*CRC32=[0-9A-Fa-f]{8}\\s*$"), "").trimEnd()
+                    DebugConsole.onInputChange("$base  CRC32=%08X".format(crc))
                 }
             },
             onUseHistory = { DebugConsole.recallCommand(it) },
@@ -717,6 +718,7 @@ private fun QuickBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InputDock(
     input: String,
@@ -792,7 +794,11 @@ private fun InputDock(
 
             Spacer(Modifier.height(6.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 SmallChip("HEX 发送", selected = hexSend) { onHexSend(!hexSend) }
                 Spacer(Modifier.width(6.dp))
                 Box {
@@ -851,7 +857,7 @@ private fun InputDock(
                 SmallChip("脚本") { onScript() }
                 Spacer(Modifier.width(6.dp))
                 SmallChip("CRC") { onCrc() }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 Box {
                     IconButton(onClick = { historyMenu = true }, modifier = Modifier.size(32.dp)) {
                         Icon(

@@ -77,6 +77,7 @@ object BluetoothManager : TransportCallback {
     private var reconnectJob: Job? = null
     private var reconnectAddress: String? = null
     private var reconnectAttempt = 0
+    private var allowCrossFallback = true
 
     private val deviceMap = LinkedHashMap<String, BleDeviceInfo>()
 
@@ -275,21 +276,23 @@ object BluetoothManager : TransportCallback {
 
     // ---------------- 连接 ----------------
     fun connect(device: BleDeviceInfo) {
+        SettingsRepo.rememberDeviceName(device.address, device.name)
         cancelReconnect()
         reconnectAddress = device.address
         reconnectAttempt = 0
+        allowCrossFallback = true
         startConnect(device)
     }
 
     /** 真正发起连接：自动重连复用此方法，保留退避次数与目标地址 */
-    private fun startConnect(device: BleDeviceInfo) {
+    private fun startConnect(device: BleDeviceInfo, forced: TransportType = TransportType.UNKNOWN) {
         disconnectTransport()
         pendingAddress = device.address
         pendingName = device.name
         triedFallback = false
-        forceTransport = TransportType.UNKNOWN
+        forceTransport = forced
         _connectedName.value = device.name
-        when (decideTransport(device)) {
+        when (if (forced != TransportType.UNKNOWN) forced else decideTransport(device)) {
             TransportType.BLE -> connectBle(device.address)
             TransportType.CLASSIC -> connectClassic(device.address)
             else -> {
@@ -297,6 +300,16 @@ object BluetoothManager : TransportCallback {
                 connectBle(device.address)
             }
         }
+    }
+
+    /** 设备名解析优先级：扫描广播名 > 系统缓存名 > 用户别名 > MAC */
+    @SuppressLint("MissingPermission")
+    private fun resolveDeviceName(address: String): String {
+        val scanned = _devices.value.firstOrNull { it.address == address }?.name.orEmpty()
+        val remote = runCatching { adapter?.getRemoteDevice(address)?.name }.getOrNull().orEmpty()
+        val cached = SettingsRepo.deviceNames.value[address].orEmpty()
+        val alias = SettingsRepo.favoriteDevices.value[address].orEmpty()
+        return listOf(scanned, remote, cached, alias).firstOrNull { it.isNotBlank() } ?: address
     }
 
     /**
@@ -315,10 +328,11 @@ object BluetoothManager : TransportCallback {
             log("蓝牙未开启，无法连接")
             return
         }
-        val name = runCatching { a.getRemoteDevice(addr).name }.getOrNull().orEmpty().ifBlank { addr }
+        val name = resolveDeviceName(addr)
         cancelReconnect()
         reconnectAddress = addr
         reconnectAttempt = 0
+        allowCrossFallback = true
         startConnect(BleDeviceInfo(name = name, address = addr, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
     }
 
@@ -352,22 +366,23 @@ object BluetoothManager : TransportCallback {
         reconnectJob = scope.launch {
             delay(delayMs)
             if (!SettingsRepo.autoReconnect.value || reconnectAddress != address) return@launch
-            val name = runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    adapter?.getRemoteDevice(address)?.name
-                } else null
-            }.getOrNull().orEmpty().ifBlank { address }
-            startConnect(BleDeviceInfo(name = name, address = address, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
+            val name = resolveDeviceName(address)
+            val lastTransport = SettingsRepo.transportHint(address) ?: TransportType.UNKNOWN
+            allowCrossFallback = false
+            startConnect(
+                BleDeviceInfo(name = name, address = address, transport = TransportType.UNKNOWN, rssi = 0, bonded = false),
+                forced = lastTransport,
+            )
         }
     }
 
     private fun decideTransport(device: BleDeviceInfo): TransportType {
         val preset = SettingsRepo.modulePreset.value
         if (preset.transport != TransportType.UNKNOWN) return preset.transport
-        // 历史成功记录优先，避免同一设备反复误判
-        SettingsRepo.transportHint(device.address)?.let { return it }
+        // 名称特征优先：避免陈旧的历史记录把 HC-05 误判为 BLE 后反复断连重连
         val hinted = nameTransportHint(device.name)
         if (hinted != TransportType.UNKNOWN) return hinted
+        SettingsRepo.transportHint(device.address)?.let { return it }
         return device.transport
     }
 
@@ -423,8 +438,8 @@ object BluetoothManager : TransportCallback {
                 pendingAddress?.let { SettingsRepo.setTransportHint(it, used) }
             }
             ConnectionState.FAILED -> {
-                // 自动模式双向回退：BLE 失败试经典，经典失败试 BLE（仅一次）
-                if (!triedFallback && forceTransport == TransportType.UNKNOWN) {
+                // 用户主动连接时双向回退一次；自动重连不跨类型，避免反复切换
+                if (!triedFallback && forceTransport == TransportType.UNKNOWN && allowCrossFallback) {
                     triedFallback = true
                     when (currentTransport) {
                         is BleTransport -> {

@@ -60,6 +60,10 @@ object SettingsRepo {
     private val _favoriteDevices = MutableStateFlow<Map<String, String>>(emptyMap())
     val favoriteDevices: StateFlow<Map<String, String>> = _favoriteDevices
 
+    /** 历史连接过的设备名缓存：扫描不到或系统隐藏名称时仍可判断模块类型 */
+    private val _deviceNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    val deviceNames: StateFlow<Map<String, String>> = _deviceNames
+
     /** 循环发送：间隔 ms 与次数（0 = 无限） */
     private val _loopIntervalMs = MutableStateFlow(1000L)
     val loopIntervalMs: StateFlow<Long> = _loopIntervalMs
@@ -101,6 +105,7 @@ object SettingsRepo {
         _debugHexSend.value = prefs.getBoolean("debugHexSend", false)
         _debugQuickCommands.value = parseQuickCommands(prefs.getString("debugQuick", null))
         _favoriteDevices.value = parseFavorites(prefs.getString("favorites", null))
+        _deviceNames.value = parseFavorites(prefs.getString("deviceNames", null))
         _loopIntervalMs.value = prefs.getLong("loopIntervalMs", 1000L).coerceIn(50L, 3_600_000L)
         _loopTimes.value = prefs.getInt("loopTimes", 0).coerceAtLeast(0)
         _bleMtu.value = prefs.getInt("bleMtu", 0)
@@ -128,6 +133,14 @@ object SettingsRepo {
         put("debugQuick", JSONArray(cleaned).toString()) { _debugQuickCommands.value = cleaned }
     }
     fun resetDebugQuickCommands() = setDebugQuickCommands(defaultQuickCommands)
+
+    fun rememberDeviceName(address: String, name: String) {
+        if (address.isBlank() || name.isBlank()) return
+        if (_deviceNames.value[address] == name) return
+        val next = _deviceNames.value.toMutableMap()
+        next[address] = name
+        put("deviceNames", JSONObject(next).toString()) { _deviceNames.value = next }
+    }
 
     fun setFavorite(address: String, alias: String?) {
         val next = _favoriteDevices.value.toMutableMap()

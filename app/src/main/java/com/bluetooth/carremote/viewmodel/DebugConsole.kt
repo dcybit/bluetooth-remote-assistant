@@ -172,7 +172,8 @@ object DebugConsole {
             val payload = (text + suffix).toByteArray(SettingsRepo.textEncoding.value.charset)
             val ok = BluetoothManager.send(text)
             addEntry(DebugDir.TX, text, payload, failed = !ok)
-        }
+            if (!ok) appendSystem("发送失败：设备未连接")
+            }
     }
 
     private fun rememberCommand(text: String) {
@@ -232,11 +233,17 @@ object DebugConsole {
         val lines = script.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (lines.isEmpty() || !BluetoothManager.isConnected()) return null
         return scope.launch {
+            var sent = 0
             lines.forEachIndexed { index, line ->
                 if (index > 0) delay(intervalMs)
+                if (!BluetoothManager.isConnected()) {
+                    appendSystem("连接已断开，脚本在第 ${index + 1} 条停止")
+                    return@launch
+                }
                 doSend(line)
+                sent++
             }
-            appendSystem("脚本执行完成，共 ${lines.size} 条")
+            appendSystem("脚本执行完成，共 $sent 条")
         }
     }
 

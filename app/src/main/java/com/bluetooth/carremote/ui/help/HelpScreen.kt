@@ -117,7 +117,7 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem("+", "添加快捷指令", Icons.Filled.Add))
             HelpRow(HelpItem("发送", "发送输入框内容", Icons.Filled.Send))
             HelpRow(HelpItem("时钟", "历史命令", Icons.Filled.History))
-            HelpRow(HelpItem("HEX", "十六进制显示/发送；把文字按当前中文编码转换为字节显示", symbol = "HEX"))
+            HelpRow(HelpItem("十六进制", "十六进制显示/发送；把文字按当前中文编码转换为字节显示", symbol = "HEX"))
             HelpRow(HelpItem("放大镜", "按关键词过滤日志", Icons.Filled.Search))
             HelpRow(HelpItem("保存", "把日志保存为 txt 并分享", Icons.Filled.Save))
             HelpRow(HelpItem("图表", "实时波形：解析接收数值并绘制多通道曲线", Icons.Filled.ShowChart))
@@ -138,6 +138,8 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem("垃圾桶", "删除组件", Icons.Filled.Delete))
             HelpRow(HelpItem("导出配置", "复制全部遥控配置为 JSON", Icons.Filled.Share))
             HelpRow(HelpItem("导入配置", "从剪贴板粘贴配置 JSON", Icons.Filled.ContentCopy))
+            HelpRow(HelpItem("管理 / 完成", "进入或退出批量管理模式", Icons.Filled.Delete))
+            HelpRow(HelpItem("全选 / 勾选框", "管理中全选或逐个选择配置，确认后可批量删除", symbol = "✓"))
         }
         Spacer(Modifier.height(10.dp))
 
@@ -177,7 +179,20 @@ private fun HelpRow(item: HelpItem) {
             if (item.icon != null) {
                 Icon(item.icon, null, tint = accent, modifier = Modifier.size(18.dp))
             } else {
-                Text(item.symbol ?: "", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                val symbol = item.symbol ?: ""
+                val size = when {
+                    symbol.length > 2 -> 10.sp
+                    symbol.length > 1 -> 12.sp
+                    else -> 16.sp
+                }
+                Text(
+                    symbol,
+                    color = accent,
+                    fontSize = size,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
         Spacer(Modifier.width(10.dp))

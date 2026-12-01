@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,6 +114,9 @@ fun RemoteScreen(nav: NavController) {
     var renameText by remember { mutableStateOf("") }
     var showImportDialog by remember { mutableStateOf(false) }
     var importDraft by remember { mutableStateOf("") }
+    var manageMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
     val active = profiles.firstOrNull { it.id == activeId }
@@ -179,10 +183,28 @@ fun RemoteScreen(nav: NavController) {
                 onLongPress = { p -> menuTarget = p },
                 onOpenSettings = openSettings,
                 onExport = {
-                    clipboard.setText(AnnotatedString(ProfileRepo.exportJson()))
-                    Toast.makeText(context, "配置 JSON 已复制", Toast.LENGTH_SHORT).show()
+                    val ids = selectedIds.takeIf { it.isNotEmpty() }
+                    val count = ids?.size ?: profiles.size
+                    clipboard.setText(AnnotatedString(ProfileRepo.exportJson(ids)))
+                    Toast.makeText(context, "已复制 ${count} 套配置为 JSON", Toast.LENGTH_SHORT).show()
                 },
-                onImport = { showImportDialog = true },
+                onImport = {
+                    importDraft = clipboard.getText()?.toString().orEmpty()
+                    showImportDialog = true
+                },
+                manageMode = manageMode,
+                selectedIds = selectedIds,
+                onToggleManage = {
+                    manageMode = !manageMode
+                    selectedIds = emptySet()
+                },
+                onToggleSelect = { id ->
+                    selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                },
+                onSelectAll = {
+                    selectedIds = if (selectedIds.size == profiles.size) emptySet() else profiles.map { it.id }.toSet()
+                },
+                onDeleteSelected = { showDeleteConfirm = true },
             )
 
             RemotePage.CONTROL -> {
@@ -228,6 +250,10 @@ fun RemoteScreen(nav: NavController) {
                             ProfileRepo.save(current)
                             page = if (activeId == current.id) RemotePage.CONTROL else RemotePage.LIST
                         },
+                        onRename = {
+                            renameText = current.name
+                            renameTarget = current
+                        },
                         onOpenSettings = openSettings,
                     )
                 } else {
@@ -240,7 +266,7 @@ fun RemoteScreen(nav: NavController) {
     if (showMacroDialog) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
-            onDismissRequest = { showMacroDialog = false },
+            onDismissRequest = { showMacroDialog = false; macroAddTarget = null },
             title = { Text("保存宏", color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -277,7 +303,19 @@ fun RemoteScreen(nav: NavController) {
                     macroAddTarget = null
                 }) { Text("保存", color = ACCENT) }
             },
-            dismissButton = { TextButton(onClick = { showMacroDialog = false; macroAddTarget = null }) { Text("取消", color = Color(0xFF888888)) } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        vm.cancelRecording()
+                        showMacroDialog = false
+                        macroName = ""
+                        macroAddTarget = null
+                    }) { Text("不保存", color = Color(0xFFFF6E6E)) }
+                    TextButton(onClick = { showMacroDialog = false; macroAddTarget = null }) {
+                        Text("取消", color = Color(0xFF888888))
+                    }
+                }
+            },
         )
     }
 
@@ -336,7 +374,13 @@ fun RemoteScreen(nav: NavController) {
             title = { Text("导入遥控配置", color = Color.White) },
             text = {
                 Column {
-                    Text("粘贴之前导出的配置 JSON", color = Color(0xFF888888), fontSize = 11.sp)
+                    val previewCount = ProfileRepo.countImport(importDraft)
+                    Text(
+                        if (previewCount > 0) "检测到 ${previewCount} 套配置，导入后将追加到列表"
+                        else "已读取剪贴板；若无内容，请粘贴之前导出的配置 JSON",
+                        color = if (previewCount > 0) ACCENT else Color(0xFF888888),
+                        fontSize = 11.sp,
+                    )
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(value = importDraft, onValueChange = { importDraft = it }, minLines = 5, maxLines = 10)
                 }
@@ -349,6 +393,27 @@ fun RemoteScreen(nav: NavController) {
                 }) { Text("导入", color = ACCENT) }
             },
             dismissButton = { TextButton(onClick = { showImportDialog = false }) { Text("取消", color = Color(0xFF888888)) } },
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("删除配置", color = Color.White) },
+            text = { Text("确定删除选中的 ${selectedIds.size} 套配置？此操作不可撤销。", color = Color(0xFFCCCCCC)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    ProfileRepo.deleteMany(selectedIds)
+                    if (activeId in selectedIds) activeId = null
+                    if (editing?.id in selectedIds) editing = null
+                    Toast.makeText(context, "已删除 ${selectedIds.size} 套配置", Toast.LENGTH_SHORT).show()
+                    manageMode = false
+                    selectedIds = emptySet()
+                    showDeleteConfirm = false
+                }) { Text("删除", color = Color(0xFFFF6E6E)) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("取消", color = Color(0xFF888888)) } },
         )
     }
 }
@@ -367,6 +432,12 @@ private fun RemoteListPage(
     onOpenSettings: () -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    manageMode: Boolean,
+    selectedIds: Set<String>,
+    onToggleManage: () -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onSelectAll: () -> Unit,
+    onDeleteSelected: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
@@ -377,8 +448,52 @@ private fun RemoteListPage(
             Spacer(Modifier.width(12.dp))
             ConnectionBadge(state, connectedName)
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = onToggleManage) {
+                Text(if (manageMode) "完成" else "管理", color = if (manageMode) ACCENT else Color(0xFFAAAAAA))
+            }
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
+            }
+        }
+        if (manageMode) {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = CARD_BG2),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onSelectAll) {
+                            Text(
+                                if (selectedIds.size == profiles.size) "取消全选" else "全选",
+                                color = ACCENT,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text("已选 ${selectedIds.size} 套", color = Color(0xFF888888), fontSize = 12.sp)
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(onClick = onDeleteSelected, enabled = selectedIds.isNotEmpty()) {
+                            Text("删除", color = if (selectedIds.isEmpty()) Color(0xFF555555) else Color(0xFFFF6E6E))
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2C2C2C)))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onExport) {
+                            Text("导出配置", color = ACCENT, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (selectedIds.isEmpty()) "未选择时导出全部" else "导出选中 ${selectedIds.size} 套",
+                            color = Color(0xFF777777),
+                            fontSize = 11.sp,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onImport) {
+                            Text("导入配置", color = ACCENT, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
         }
         LazyColumn(
@@ -387,17 +502,15 @@ private fun RemoteListPage(
         ) {
             item { ModeTitle("竖屏模式", "默认竖屏，进入后隐藏导航栏") }
             items(profiles.filter { !it.landscape }, key = { it.id }) { p ->
-                ProfileRow(p, onOpen, onEdit, onLongPress)
+                ProfileRow(p, onOpen, onEdit, onLongPress, manageMode, selectedIds.contains(p.id), onToggleSelect)
             }
             item { AddRow("自定义 +", "新建竖屏遥控配置") { onCustom(false) } }
 
             item { Spacer(Modifier.height(10.dp)); ModeTitle("横屏模式", "进入后自动横屏，隐藏导航栏（沉浸式）") }
             items(profiles.filter { it.landscape }, key = { it.id }) { p ->
-                ProfileRow(p, onOpen, onEdit, onLongPress)
+                ProfileRow(p, onOpen, onEdit, onLongPress, manageMode, selectedIds.contains(p.id), onToggleSelect)
             }
             item { AddRow("自定义 +", "新建横屏遥控配置") { onCustom(true) } }
-            item { AddRow("导出配置", "复制全部遥控配置为 JSON") { onExport() } }
-            item { AddRow("导入配置", "从剪贴板粘贴配置 JSON") { onImport() } }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -420,6 +533,9 @@ private fun ProfileRow(
     onOpen: (RemoteProfile) -> Unit,
     onEdit: (RemoteProfile) -> Unit,
     onLongPress: (RemoteProfile) -> Unit,
+    manageMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: (String) -> Unit = {},
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
@@ -427,7 +543,9 @@ private fun ProfileRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                Modifier.clickable { onOpen(p) }
+                Modifier.clickable {
+                    if (manageMode) onToggleSelect(p.id) else onOpen(p)
+                },
             ),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -440,10 +558,14 @@ private fun ProfileRow(
                     color = Color(0xFF777777), fontSize = 11.sp,
                 )
             }
-            IconButton(onClick = { onEdit(p) }) {
-                Icon(Icons.Filled.Edit, "编辑", tint = Color(0xFF888888), modifier = Modifier.size(18.dp))
+            if (manageMode) {
+                Checkbox(checked = selected, onCheckedChange = null)
+            } else {
+                IconButton(onClick = { onEdit(p) }) {
+                    Icon(Icons.Filled.Edit, "编辑", tint = Color(0xFF888888), modifier = Modifier.size(18.dp))
+                }
+                Text("›", color = Color(0xFF555555), fontSize = 20.sp)
             }
-            Text("›", color = Color(0xFF555555), fontSize = 20.sp)
         }
     }
 }
@@ -544,6 +666,7 @@ private fun EditorPage(
     onChange: (RemoteProfile) -> Unit,
     onExit: () -> Unit,
     onSave: () -> Unit,
+    onRename: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var drawer by remember { mutableStateOf(false) }
@@ -590,7 +713,13 @@ private fun EditorPage(
         ) {
             IconButton(onClick = onExit) { Icon(Icons.Filled.ArrowBack, "退出", tint = Color(0xFFCCCCCC)) }
             Column(Modifier.weight(1f)) {
-                Text(profile.name + " · 自定义", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    profile.name + " · 自定义",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onRename() },
+                )
                 Text("组件可拖拽移动，轻触组件可配置", color = Color(0xFF666666), fontSize = 11.sp)
             }
             // 组件菜单放进工具栏，避免悬浮按钮遮挡画布左上角、拦截该区域组件的拖动

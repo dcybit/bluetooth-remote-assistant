@@ -23,7 +23,14 @@ object ProfileRepo {
         _profiles.value = if (loaded.isEmpty()) defaults() else loaded
     }
 
-    fun exportJson(): String = toJson(_profiles.value).toString()
+    /** 导出配置：传 ids 时仅导出选中配置，否则导出全部 */
+    fun exportJson(ids: Set<String>? = null): String {
+        val list = if (ids == null) _profiles.value else _profiles.value.filter { it.id in ids }
+        return toJson(list).toString()
+    }
+
+    /** 预检导入内容，供界面提示可导入数量 */
+    fun countImport(json: String): Int = runCatching { parse(json).size }.getOrDefault(0)
 
     /** 导入配置：重新生成 id，避免与现有配置冲突 */
     fun importJson(json: String): Int {
@@ -31,9 +38,10 @@ object ProfileRepo {
         if (incoming.isEmpty()) return 0
         val list = _profiles.value.toMutableList()
         incoming.forEach { p ->
+            val name = if (list.any { it.name == p.name }) "${p.name}（导入）" else p.name
             list += p.copy(
                 id = newId(),
-                name = "${p.name}（导入）",
+                name = name,
                 builtin = false,
                 components = p.components.map { it.copy(id = newIdForComponent()) },
             )
@@ -53,6 +61,13 @@ object ProfileRepo {
 
     fun delete(id: String) {
         val list = _profiles.value.filterNot { it.id == id }
+        _profiles.value = list
+        persist(list)
+    }
+
+    /** 批量删除配置（含内置模板），用于遥控器页管理模式 */
+    fun deleteMany(ids: Set<String>) {
+        val list = _profiles.value.filterNot { it.id in ids }
         _profiles.value = list
         persist(list)
     }
