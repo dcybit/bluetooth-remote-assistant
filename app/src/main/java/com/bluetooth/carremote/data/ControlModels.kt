@@ -39,6 +39,8 @@ data class ControlComponent(
     val deadzone: Int = 8,
     /** 发送节流间隔 ms（仅 JOYSTICK / SLIDER / SPRING 生效） */
     val rateMs: Long = 60L,
+    /** 固定摇杆：true 时手指首次触摸不再瞬移到手指位置，而是以中心为拖动起点（仅 JOYSTICK） */
+    val fixed: Boolean = false,
 )
 
 /** 一套遥控配置（对应 control.md 中的"用户配置"） */

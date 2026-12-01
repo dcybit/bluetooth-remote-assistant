@@ -715,6 +715,7 @@ private fun ComponentConfigDialog(
     var macroId by remember { mutableStateOf(c.macroId) }
     var deadzone by remember { mutableStateOf(c.deadzone.toFloat()) }
     var rateMs by remember { mutableStateOf(c.rateMs.toFloat()) }
+    var fixed by remember { mutableStateOf(c.fixed) }
 
     AlertDialog(
         containerColor = Color(0xFF1C1C1C),
@@ -773,12 +774,27 @@ private fun ComponentConfigDialog(
                     }
                 }
 
-                // 摇杆死区（仅 360° 摇杆）
+                // 摇杆死区 + 固定模式（仅 360° 摇杆）
                 if (c.kind == ControlKind.JOYSTICK) {
                     Text("摇杆死区：${deadzone.toInt()} dp  （手指距中心 ≤ 此距离时一律视为 0,0）",
                         color = Color(0xFFAAAAAA), fontSize = 12.sp)
                     androidx.compose.material3.Slider(value = deadzone,
                         onValueChange = { deadzone = it }, valueRange = 0f..40f, steps = 8)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Switch(
+                            checked = fixed,
+                            onCheckedChange = { fixed = it },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("固定摇杆（关闭瞬移跟随）", color = Color.White, fontSize = 13.sp)
+                            Text(
+                                if (fixed) "开启：摇杆始终以组件中心为圆心，手指从中心拖动"
+                                else "关闭：手指首次触摸时把手瞬移到手指位置，然后跟随手指",
+                                color = Color(0xFF777777), fontSize = 11.sp
+                            )
+                        }
+                    }
                 }
 
                 // 节流间隔（摇杆/拖动条/回中摇杆）
@@ -804,6 +820,7 @@ private fun ComponentConfigDialog(
                         size = size.toInt(), macroId = macroId,
                         deadzone = deadzone.toInt().coerceIn(0, 60),
                         rateMs = rateMs.toLong().coerceIn(10L, 1000L),
+                        fixed = fixed,
                     )
                 )
             }) { Text("保存", color = ACCENT) }

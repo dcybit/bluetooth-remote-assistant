@@ -69,6 +69,7 @@ object ProfileRepo {
                             if (!c.macroId.isNullOrEmpty()) put("macroId", c.macroId)
                             put("deadzone", c.deadzone)
                             put("rateMs", c.rateMs)
+                            put("fixed", c.fixed)
                             put("x", c.x.toDouble())
                             put("y", c.y.toDouble())
                             put("size", c.size)
@@ -105,6 +106,7 @@ object ProfileRepo {
                         macroId = c.optString("macroId").takeIf { it.isNotEmpty() },
                         deadzone = c.optInt("deadzone", 8),
                         rateMs = c.optLong("rateMs", 60L),
+                        fixed = c.optBoolean("fixed", false),
                     )
                 },
             )

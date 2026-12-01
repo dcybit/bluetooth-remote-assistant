@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,6 +36,9 @@ import androidx.compose.ui.unit.sp
 import com.bluetooth.carremote.data.ControlComponent
 import com.bluetooth.carremote.data.ControlKind
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 private val ACCENT = Color(0xFF3DDC84)
 private val FG = Color(0xFFE6E6E6)
@@ -62,6 +66,17 @@ private fun splitLabel(label: String): Pair<String, String> {
     val upLine = limited.substring(0, up.coerceAtMost(LABEL_MAX_PER_LINE))
     val downLine = if (down > 0) limited.substring(up, (up + down).coerceAtMost(up + LABEL_MAX_PER_LINE)) else ""
     return upLine to downLine
+}
+
+/**
+ * 根据组件 size（dp，边长按正方形）计算合适的标签字号。
+ * 基准：64dp → 12sp；160dp → 20sp；线性插值 clamp 到 [10sp, 22sp]。
+ * 这样 48dp 的小组件标签约 11sp，96dp 标准摇杆约 15sp，140dp 大摇杆约 18sp。
+ */
+private fun labelSize(sizeDp: Int): androidx.compose.ui.unit.TextUnit {
+    val t = ((sizeDp - 64f) / (160f - 64f)).coerceIn(0f, 1f)
+    val raw = 12f + t * (20f - 12f)
+    return raw.coerceIn(10f, 22f).sp
 }
 
 
@@ -231,17 +246,18 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
             ControlKind.MACRO -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val (up, down) = splitLabel(c.label)
                 val labelColor = Color(0xFFE0D0FF)
-                if (up.isEmpty()) Text("宏", color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                val labelSize = labelSize(c.size)
+                if (up.isEmpty()) Text("宏", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 else {
-                    Text(up, color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 }
                 Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
             }
             ControlKind.BUTTON -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val (up, down) = splitLabel(c.label)
                 val labelColor = FG
-                val labelSize = if (c.size >= 80) 16.sp else 13.sp
+                val labelSize = labelSize(c.size)
                 if (up.isEmpty()) Text("按钮", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 else {
                     Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -252,10 +268,11 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
             ControlKind.TOGGLE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val (up, down) = splitLabel(c.label)
                 val labelColor = Color(0xFFCCCCCC)
-                if (up.isEmpty()) Text("开关", color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                val labelSize = labelSize(c.size)
+                if (up.isEmpty()) Text("开关", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 else {
-                    Text(up, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 }
                 Text("关", color = DIM, fontSize = 11.sp)
             }
@@ -343,21 +360,37 @@ private fun canSend(lastSend: Long, rateMs: Long): Pair<Boolean, Long> {
 
 @Composable
 private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
-    var pressed by androidx.compose.runtime.mutableStateOf(false)
+    var pressed by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+
+    // 长按循环：dragging=true 时持续按 rateMs 节流发送指令，松手立即停止
+    LaunchedEffect(dragging, c.cmd, c.cmdLong, c.rateMs) {
+        if (dragging) {
+            val cmdText = c.cmdLong.ifEmpty { c.cmd }
+            val rate = c.rateMs.coerceAtLeast(20L)
+            while (isActive) {
+                if (cmdText.isNotEmpty()) onSend(cmdText)
+                delay(rate)
+            }
+        }
+    }
+
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (pressed) Color(0xFF2E4636) else Color(0xFF222222))
             .pointerInput(c.id) {
-                detectTapGestures(
-                    onTap = { pressed = false; if (c.cmd.isNotEmpty()) onSend(c.cmd) },
-                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                detectDragGestures(
+                    onDragStart = { pressed = true; dragging = true },
+                    onDragEnd = { pressed = false; dragging = false },
+                    onDragCancel = { pressed = false; dragging = false },
+                    onDrag = { change, _ -> change.consume() },
                 )
             },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val (up, down) = splitLabel(c.label)
-            val labelSize = if (c.size >= 80) 16.sp else 13.sp
+            val labelSize = labelSize(c.size)
             if (up.isEmpty()) Text("按钮", color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             else {
                 Text(up, color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -386,10 +419,11 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val (up, down) = splitLabel(c.label)
             val labelColor = if (on) ACCENT else Color(0xFFCCCCCC)
-            if (up.isEmpty()) Text("开关", color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            val labelSize = labelSize(c.size)
+            if (up.isEmpty()) Text("开关", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             else {
-                Text(up, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
             Text(if (on) "开" else "关", color = if (on) ACCENT else DIM, fontSize = 11.sp)
         }
@@ -404,10 +438,33 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
     val density = LocalDensity.current
     val boxPx = with(density) { c.size.dp.toPx() }
     val radiusPx = boxPx / 2f
-    // 把手半径占圆的 34%，有效活动半径 = 大圆半径 - 把手半径
     val knobPx = radiusPx * 0.34f
     val maxR = (radiusPx - knobPx).coerceAtLeast(1f)
     val deadPx = with(density) { c.deadzone.dp.toPx() }
+
+    /**
+     * 把一个期望偏移（手指相对中心的 Offset）夹到有效活动圆内。
+     * - 圆内（|v| ≤ maxR）→ 直接使用（手指在哪把手在哪）
+     * - 圆外（|v| > maxR）→ 投影到边界（把手在"圆心-手指"连线的圆上）
+     */
+    fun clampToMaxR(v: Offset): Offset {
+        val len = v.getDistance()
+        return if (len > maxR && len > 0f) v * (maxR / len) else v
+    }
+
+    fun sendOnce(targetOffset: Offset) {
+        val dist = targetOffset.getDistance()
+        val (ok, now) = canSend(lastSend, c.rateMs)
+        if (!ok) return
+        lastSend = now
+        if (dist <= deadPx) {
+            onSend(buildJoystickCmd(c, 0, 0))
+        } else {
+            val nx = (targetOffset.x / maxR * 100f).roundToInt().coerceIn(-100, 100)
+            val ny = (-targetOffset.y / maxR * 100f).roundToInt().coerceIn(-100, 100)
+            onSend(buildJoystickCmd(c, nx, ny))
+        }
+    }
 
     Box(
         Modifier.size(c.size.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1F2A24)),
@@ -418,16 +475,21 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
             drawCircle(Color(0xFF1C1C1C), radius = rr)
             drawCircle(Color(0xFF2A2A2A), radius = rr - 6f)
             drawCircle(Color(0xFF444444), radius = rr * 0.58f)
-            // 死区指示（非常浅的圈）
             drawCircle(Color(0x223DDC84), radius = deadPx, center = Offset(cx, cy))
-            // 把手
             drawCircle(Color(0xFF333333), radius = knobPx + 4f, center = Offset(cx, cy) + offset)
             drawCircle(ACCENT, radius = knobPx, center = Offset(cx, cy) + offset)
         }
         Box(
-            Modifier.fillMaxSize().pointerInput(c.id) {
+            Modifier.fillMaxSize().pointerInput(c.id, c.fixed) {
+                val boxCenter = Offset(size.width / 2f, size.height / 2f)
                 detectDragGestures(
-                    onDragStart = { offset = Offset.Zero },
+                    /** 首次触摸：非 fixed → 把手瞬移到手指点；fixed → 把手保持在中心 */
+                    onDragStart = { fingerPos ->
+                        val target = if (c.fixed) Offset.Zero else clampToMaxR(fingerPos - boxCenter)
+                        offset = target
+                        lastSend = 0L  // 重置节流计时，确保立即发一次
+                        sendOnce(target)
+                    },
                     onDragEnd = {
                         offset = Offset.Zero
                         onSend(buildJoystickCmd(c, 0, 0))
@@ -436,28 +498,12 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
                         offset = Offset.Zero
                         onSend(buildJoystickCmd(c, 0, 0))
                     },
-                    onDrag = { change, drag ->
+                    /** 每次移动都按手指绝对位置重算，实现圆内跟随 + 圆外夹边共线 */
+                    onDrag = { change, _ ->
                         change.consume()
-                        val nextLocal = offset + drag
-                        val len = nextLocal.getDistance()
-                        val clamped = if (len > maxR && len > 0f) nextLocal * (maxR / len) else nextLocal
-                        offset = clamped
-
-                        // 把手中心在画布内的绝对位置
-                        val knobCenterAbs = Offset(size.width / 2f + clamped.x, size.height / 2f + clamped.y)
-                        // 计算距中心距离（死区判定用）
-                        val dist = clamped.getDistance()
-                        val (ok, now) = canSend(lastSend, c.rateMs)
-                        if (!ok) return@detectDragGestures
-                        lastSend = now
-
-                        if (dist <= deadPx) {
-                            onSend(buildJoystickCmd(c, 0, 0))
-                        } else {
-                            val nx = (clamped.x / maxR * 100f).roundToInt().coerceIn(-100, 100)
-                            val ny = (-clamped.y / maxR * 100f).roundToInt().coerceIn(-100, 100)
-                            onSend(buildJoystickCmd(c, nx, ny))
-                        }
+                        val target = clampToMaxR(change.position - boxCenter)
+                        offset = target
+                        sendOnce(target)
                     },
                 )
             },
@@ -621,7 +667,7 @@ private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Uni
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val (up, down) = splitLabel(c.label)
             val labelColor = Color(0xFFE0D0FF)
-            val labelSize = if (c.size >= 80) 15.sp else 13.sp
+            val labelSize = labelSize(c.size)
             if (up.isEmpty()) Text("宏", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             else {
                 Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
