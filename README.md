@@ -23,7 +23,7 @@
 | 模块 / 协议 | 传输类型 | UUID |
 | --- | --- | --- |
 | HC-05 / HC-06 | 经典 SPP | `00001101-0000-1000-8000-00805F9B34FB` |
-| HM-10 / CC2541 / AT-09 / HC-08 / JDY-31/33 | BLE | `FFE0` / `FFE1` |
+| HM-10 / CC2541 / AT-09 / HC-08 / JDY-31/31B/33 | BLE | `FFE0` / `FFE1` |
 | JDY-23/24 | BLE | `FFB0` / `FFB2` / `FFB3` |
 | Nordic UART Service | BLE | `6E400001...` / `6E400002` / `6E400003` |
 | 其他未知 BLE 模块 | BLE | 自动遍历服务，选取首个可写特征 + 首个可通知特征 |
@@ -112,11 +112,15 @@ app/src/main/java/com/bluetooth/carremote/
 ├── MainActivity.kt          # 应用入口
 ├── BluetoothCarApp.kt       # Application，初始化配置与蓝牙管理器
 ├── bluetooth/               # 蓝牙核心层
-│   ├── BluetoothManager.kt  # 扫描、连接、收发、状态统一管理
+│   ├── BluetoothManager.kt  # 编排：扫描、连接、状态机、数据通道
+│   ├── ModuleProfile.kt     # 模块档案注册表（名称识别 + UUID 参数）
+│   ├── DeviceClassifier.kt  # 设备识别器（名称/系统类型/历史/预设）
+│   ├── Transport.kt         # 统一传输抽象（接口 + 回调）
+│   ├── TransportFactory.kt  # 传输工厂
 │   ├── ClassicTransport.kt  # 经典蓝牙 SPP 传输
+│   ├── ClassicServerTransport.kt # SPP 服务端
 │   ├── BleTransport.kt      # BLE 传输（MTU 分片、通知、写队列）
-│   ├── BleUuidResolver.kt   # 多模块 UUID 解析与通用兜底
-│   └── Transport.kt         # 传输层接口
+│   └── BleUuidResolver.kt   # BLE 服务/特征解析与通用兜底
 ├── data/                    # 数据层
 │   ├── Models.kt            # 数据模型
 │   ├── SettingsRepo.kt      # 设置持久化

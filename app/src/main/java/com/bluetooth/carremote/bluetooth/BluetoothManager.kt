@@ -4,8 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothManager
-import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -19,7 +17,6 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.bluetooth.carremote.data.BleDeviceInfo
 import com.bluetooth.carremote.data.ConnectionState
-import com.bluetooth.carremote.data.ModulePreset
 import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.data.TransportType
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +32,16 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** 蓝牙统一管理器：经典 SPP + BLE，自动适配多模块 */
+/**
+ * 蓝牙统一管理器：经典 SPP + BLE，自动适配多模块。
+ *
+ * 职责边界：
+ * - 扫描（经典发现 + BLE ScanCallback）与设备列表合并/排序；
+ * - 设备识别委托给 [DeviceClassifier]；
+ * - 传输通道创建委托给 [TransportFactory]；
+ * - 连接编排：跨类型回退、自动重连、状态收敛；
+ * - 数据通道：统一以 [rawData]（字节流）下发，由上层自行分帧解码。
+ */
 object BluetoothManager : TransportCallback {
 
     private lateinit var appContext: Context
@@ -56,34 +62,26 @@ object BluetoothManager : TransportCallback {
     private val _logs = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val logs: SharedFlow<String> = _logs.asSharedFlow()
 
-    private val _receivedLines = MutableSharedFlow<String>(extraBufferCapacity = 256)
-    val receivedLines: SharedFlow<String> = _receivedLines.asSharedFlow()
-
-    private val _rawReceived = MutableSharedFlow<String>(extraBufferCapacity = 256)
-    val rawReceived: SharedFlow<String> = _rawReceived.asSharedFlow()
-
-    /** 原始字节流：调试页自行分帧/解码，避免分片导致的乱码与丢行 */
+    /** 原始字节流：串口调试/波形页自行分帧解码，避免分片导致的乱码与丢行 */
     private val _rawData = MutableSharedFlow<ByteArray>(extraBufferCapacity = 256)
     val rawData: SharedFlow<ByteArray> = _rawData.asSharedFlow()
 
     private var currentTransport: Transport? = null
     private var pendingAddress: String? = null
-    private var pendingName: String = ""
     private var triedFallback = false
     private var forceTransport: TransportType = TransportType.UNKNOWN
-    private val lineBuffer = StringBuilder()
+    private var allowCrossFallback = true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var reconnectJob: Job? = null
     private var reconnectAddress: String? = null
     private var reconnectAttempt = 0
-    private var allowCrossFallback = true
 
     private val deviceMap = LinkedHashMap<String, BleDeviceInfo>()
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager)?.adapter
     }
 
     fun isBluetoothEnabled(): Boolean = adapter?.isEnabled == true
@@ -138,22 +136,9 @@ object BluetoothManager : TransportCallback {
             BluetoothDevice.DEVICE_TYPE_DUAL -> TransportType.UNKNOWN
             else -> TransportType.UNKNOWN
         }
-        val hinted = nameTransportHint(nm)
-        val t = if (hinted != TransportType.UNKNOWN) hinted else byType
+        val hinted = ModuleRegistry.classifyByName(nm)
+        val t = hinted ?: byType
         return BleDeviceInfo(nm.ifEmpty { "(未知设备)" }, address, t, rssi, bonded)
-    }
-
-    /** 依据设备名推断传输类型（常见串口模块命名规律） */
-    private fun nameTransportHint(name: String): TransportType {
-        val n = name.uppercase()
-        if (n.isBlank()) return TransportType.UNKNOWN
-        val bleKeys = listOf("HM-10", "HM10", "HC-08", "HC08", "JDY", "AT-09", "AT09", "CC2541", "CC41", "NUS", "BLE", "MLT-BT05")
-        val classicKeys = listOf("HC-05", "HC05", "HC-06", "HC06", "SPP", "OBD", "ELM327", "BT-", "BLUETOOTH")
-        return when {
-            bleKeys.any { n.contains(it) } -> TransportType.BLE
-            classicKeys.any { n.contains(it) } -> TransportType.CLASSIC
-            else -> TransportType.UNKNOWN
-        }
     }
 
     // ---------------- 扫描 ----------------
@@ -241,7 +226,7 @@ object BluetoothManager : TransportCallback {
         } else {
             existing.copy(
                 name = if (info.name.isNotBlank() && info.name != "(未知设备)") info.name else existing.name,
-                transport = mergeTransport(existing.transport, info),
+                transport = DeviceClassifier.mergeTransport(existing.transport, info.name, info.transport),
                 rssi = if (info.rssi != 0) info.rssi else existing.rssi,
                 bonded = existing.bonded || info.bonded,
             )
@@ -249,15 +234,6 @@ object BluetoothManager : TransportCallback {
         if (merged == existing) return
         deviceMap[info.address] = merged
         publishDevices()
-    }
-
-    /** 传输类型合并：已有明确结论 > 名称推断 > 本次扫描结果 */
-    private fun mergeTransport(current: TransportType, info: BleDeviceInfo): TransportType = when {
-        current != TransportType.UNKNOWN -> current
-        else -> {
-            val hinted = nameTransportHint(info.name)
-            if (hinted != TransportType.UNKNOWN) hinted else info.transport
-        }
     }
 
     /**
@@ -280,7 +256,6 @@ object BluetoothManager : TransportCallback {
         cancelReconnect()
         reconnectAddress = device.address
         reconnectAttempt = 0
-        allowCrossFallback = true
         startConnect(device)
     }
 
@@ -288,17 +263,26 @@ object BluetoothManager : TransportCallback {
     private fun startConnect(device: BleDeviceInfo, forced: TransportType = TransportType.UNKNOWN) {
         disconnectTransport()
         pendingAddress = device.address
-        pendingName = device.name
         triedFallback = false
         forceTransport = forced
         _connectedName.value = device.name
-        when (if (forced != TransportType.UNKNOWN) forced else decideTransport(device)) {
-            TransportType.BLE -> connectBle(device.address)
+
+        val preset = SettingsRepo.modulePreset.value.transport
+        val history = SettingsRepo.transportHint(device.address)
+        val classification = DeviceClassifier.classify(
+            name = device.name,
+            sysType = device.transport,
+            historyHint = history,
+            presetTransport = if (forced != TransportType.UNKNOWN) forced else preset,
+        )
+        // 名称强信号命中时禁止跨类型回退，避免经典模块误连到伪 BLE GATT（HC-05 会接受
+        // GATT 连接但发不出数据，形成「假连接」）
+        allowCrossFallback = !classification.byName
+
+        when (classification.transport) {
             TransportType.CLASSIC -> connectClassic(device.address)
-            else -> {
-                // 自动：先 BLE，失败回退经典
-                connectBle(device.address)
-            }
+            TransportType.BLE -> connectBle(device.address)
+            TransportType.UNKNOWN -> connectBle(device.address)
         }
     }
 
@@ -312,10 +296,7 @@ object BluetoothManager : TransportCallback {
         return listOf(scanned, remote, cached, alias).firstOrNull { it.isNotBlank() } ?: address
     }
 
-    /**
-     * 手动按 MAC 地址直连：扫描列表不可见时（如部分 HC-05 模块）可直接连接。
-     * 传输类型留 UNKNOWN，由 decideTransport 结合历史 hint / 名称自动探测。
-     */
+    /** 手动按 MAC 地址直连：扫描列表不可见时（如部分 HC-05 模块）可直接连接 */
     @SuppressLint("MissingPermission")
     fun connectByAddress(address: String) {
         val a = adapter ?: run { log("设备不支持蓝牙"); return }
@@ -332,7 +313,6 @@ object BluetoothManager : TransportCallback {
         cancelReconnect()
         reconnectAddress = addr
         reconnectAttempt = 0
-        allowCrossFallback = true
         startConnect(BleDeviceInfo(name = name, address = addr, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
     }
 
@@ -343,6 +323,7 @@ object BluetoothManager : TransportCallback {
         cancelReconnect()
         reconnectAddress = null
         disconnectTransport()
+        pendingAddress = null
         _connectedName.value = "SPP 服务端"
         currentTransport = ClassicServerTransport(a, this)
         currentTransport?.connect("")
@@ -368,7 +349,6 @@ object BluetoothManager : TransportCallback {
             if (!SettingsRepo.autoReconnect.value || reconnectAddress != address) return@launch
             val name = resolveDeviceName(address)
             val lastTransport = SettingsRepo.transportHint(address) ?: TransportType.UNKNOWN
-            allowCrossFallback = false
             startConnect(
                 BleDeviceInfo(name = name, address = address, transport = TransportType.UNKNOWN, rssi = 0, bonded = false),
                 forced = lastTransport,
@@ -376,24 +356,17 @@ object BluetoothManager : TransportCallback {
         }
     }
 
-    private fun decideTransport(device: BleDeviceInfo): TransportType {
-        val preset = SettingsRepo.modulePreset.value
-        if (preset.transport != TransportType.UNKNOWN) return preset.transport
-        // 名称特征优先：避免陈旧的历史记录把 HC-05 误判为 BLE 后反复断连重连
-        val hinted = nameTransportHint(device.name)
-        if (hinted != TransportType.UNKNOWN) return hinted
-        SettingsRepo.transportHint(device.address)?.let { return it }
-        return device.transport
-    }
-
     private fun connectBle(address: String) {
         val a = adapter ?: return
-        currentTransport = BleTransport(appContext, a, this)
+        val ctx = appContext
+        currentTransport = TransportFactory.create(TransportType.BLE, a, ctx, this)
         currentTransport?.connect(address)
     }
+
     private fun connectClassic(address: String) {
         val a = adapter ?: return
-        currentTransport = ClassicTransport(a, this)
+        val ctx = appContext
+        currentTransport = TransportFactory.create(TransportType.CLASSIC, a, ctx, this)
         currentTransport?.connect(address)
     }
 
@@ -406,6 +379,7 @@ object BluetoothManager : TransportCallback {
     }
 
     private fun disconnectTransport() {
+        // 连接前/断开时停止扫描，释放射频资源，避免影响建链成功率
         stopScan()
         currentTransport?.disconnect()
         currentTransport?.close()
@@ -413,7 +387,6 @@ object BluetoothManager : TransportCallback {
         if (_state.value != ConnectionState.DISCONNECTED) {
             _state.value = ConnectionState.DISCONNECTED
         }
-        lineBuffer.clear()
     }
 
     fun release() {
@@ -430,27 +403,24 @@ object BluetoothManager : TransportCallback {
                 cancelReconnect()
                 reconnectAttempt = 0
                 // 记录实际成功的方式，供下次连接直接复用
-                val used = when (currentTransport) {
-                    is BleTransport -> TransportType.BLE
-                    is ClassicTransport -> TransportType.CLASSIC
-                    else -> TransportType.UNKNOWN
-                }
+                val used = currentTransport?.type ?: TransportType.UNKNOWN
                 pendingAddress?.let { SettingsRepo.setTransportHint(it, used) }
             }
             ConnectionState.FAILED -> {
-                // 用户主动连接时双向回退一次；自动重连不跨类型，避免反复切换
+                // 用户主动连接（非强制类型）且允许跨类型时，双向回退一次；自动重连不跨类型
                 if (!triedFallback && forceTransport == TransportType.UNKNOWN && allowCrossFallback) {
                     triedFallback = true
-                    when (currentTransport) {
-                        is BleTransport -> {
+                    val addr = pendingAddress ?: return
+                    when (currentTransport?.type) {
+                        TransportType.BLE -> {
                             log("BLE 连接失败，尝试经典 SPP…")
                             currentTransport?.close()
-                            connectClassic(pendingAddress ?: return)
+                            connectClassic(addr)
                         }
-                        is ClassicTransport -> {
+                        TransportType.CLASSIC -> {
                             log("经典 SPP 失败，尝试 BLE…")
                             currentTransport?.close()
-                            connectBle(pendingAddress ?: return)
+                            connectBle(addr)
                         }
                         else -> _connectedName.value = ""
                     }
@@ -471,21 +441,6 @@ object BluetoothManager : TransportCallback {
 
     override fun onData(data: ByteArray) {
         _rawData.tryEmit(data)
-        val text = String(data, SettingsRepo.textEncoding.value.charset)
-        _rawReceived.tryEmit(text)
-        lineBuffer.append(text)
-        while (true) {
-            val idx = lineBuffer.indexOf('\n')
-            if (idx < 0) break
-            val line = lineBuffer.substring(0, idx).trimEnd('\r')
-            lineBuffer.delete(0, idx + 1)
-            _receivedLines.tryEmit(line)
-        }
-        // 无换行模块（如部分 BLE 透传）不设上限会无限增长，超出后按一段数据输出
-        if (lineBuffer.length > 4096) {
-            _receivedLines.tryEmit(lineBuffer.toString())
-            lineBuffer.clear()
-        }
     }
 
     // ---------------- 发送 ----------------

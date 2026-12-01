@@ -5,13 +5,14 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
 import com.bluetooth.carremote.data.ConnectionState
+import com.bluetooth.carremote.data.TransportType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.UUID
+import java.io.IOException
 
 /** 简易 SPP 服务端：等待一台设备连入并透传数据（手机作为串口服务端） */
 @SuppressLint("MissingPermission")
@@ -19,6 +20,8 @@ class ClassicServerTransport(
     private val adapter: BluetoothAdapter,
     private val callback: TransportCallback,
 ) : Transport {
+
+    override val type: TransportType = TransportType.CLASSIC
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverSocket: BluetoothServerSocket? = null
@@ -33,15 +36,24 @@ class ClassicServerTransport(
             try {
                 serverSocket = adapter.listenUsingRfcommWithServiceRecord(
                     "BluetoothRemoteAssistant",
-                    BleUuidResolver.SPP_CLASSIC_UUID,
+                    ModuleRegistry.SPP_CLASSIC_UUID,
                 )
-                socket = serverSocket?.accept()
-                if (socket == null) {
+                // 分段 accept，便于响应 close() 取消
+                var accepted: BluetoothSocket? = null
+                while (accepted == null && !closed) {
+                    accepted = try {
+                        serverSocket?.accept(1000)
+                    } catch (e: IOException) {
+                        null
+                    }
+                }
+                if (closed || accepted == null) {
                     if (!closed) callback.onState(ConnectionState.FAILED, "服务端连接失败")
                     return@launch
                 }
+                socket = accepted
                 callback.onState(ConnectionState.CONNECTED, "服务端已连接")
-                val input = socket?.inputStream ?: return@launch
+                val input = accepted.inputStream
                 val buffer = ByteArray(4096)
                 while (isActive && !closed) {
                     val n = input.read(buffer)
@@ -49,7 +61,7 @@ class ClassicServerTransport(
                     callback.onData(buffer.copyOf(n))
                 }
             } catch (e: SecurityException) {
-                callback.onState(ConnectionState.FAILED, "缺少蓝牙连接权限")
+                if (!closed) callback.onState(ConnectionState.FAILED, "缺少蓝牙连接权限")
             } catch (e: Exception) {
                 if (!closed) callback.onState(ConnectionState.FAILED, e.message ?: "服务端异常")
             } finally {
