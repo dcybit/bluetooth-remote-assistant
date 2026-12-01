@@ -73,14 +73,49 @@ private fun splitLabel(label: String): Pair<String, String> {
 }
 
 /**
- * 根据组件 size（dp，边长按正方形）计算合适的标签字号。
- * 基准：64dp → 12sp；160dp → 20sp；线性插值 clamp 到 [10sp, 22sp]。
- * 这样 48dp 的小组件标签约 11sp，96dp 标准摇杆约 15sp，140dp 大摇杆约 18sp。
+ * 组件尺寸 → 字号的比例系数：组件边长每 1dp 约对应 0.155sp，随组件等比放大/缩小。
  */
-private fun labelSize(sizeDp: Int): androidx.compose.ui.unit.TextUnit {
-    val t = ((sizeDp - 64f) / (160f - 64f)).coerceIn(0f, 1f)
-    val raw = 12f + t * (20f - 12f)
-    return raw.coerceIn(10f, 22f).sp
+private const val LABEL_FONT_RATIO = 0.155f
+
+/**
+ * 名称字号：按组件尺寸等比缩放，同时保证最长一行（≤8 字符）不超出组件宽度。
+ * [chars] 为本行实际字符数。
+ */
+private fun labelSize(sizeDp: Int, chars: Int): androidx.compose.ui.unit.TextUnit {
+    val proportional = sizeDp * LABEL_FONT_RATIO
+    val fitWidth = if (chars <= 0) proportional else sizeDp * 0.94f / chars
+    return minOf(proportional, fitWidth).coerceIn(7f, 40f).sp
+}
+
+/** 标识/辅助文字（▶、开/关、指令）字号：随组件尺寸同比例缩放 */
+private fun markSize(sizeDp: Int, ratio: Float): androidx.compose.ui.unit.TextUnit =
+    (sizeDp * LABEL_FONT_RATIO * ratio).coerceIn(6f, 40f).sp
+
+/**
+ * 统一渲染组件名称：
+ * 是否分行**只取决于有效字符数**——≤8 字符单行，>8 字符拆两行（每行 ≤8、居中）；
+ * 每行强制 maxLines=1 + softWrap=false，避免因宽度不足被 Compose 自动折行。
+ */
+@Composable
+private fun LabelLines(label: String, defaultText: String, color: Color, sizeDp: Int) {
+    val (up, down) = splitLabel(label)
+    val fs = labelSize(sizeDp, maxOf(up.length, down.length, defaultText.length))
+    val lines = when {
+        up.isEmpty() -> listOf(defaultText)
+        down.isEmpty() -> listOf(up)
+        else -> listOf(up, down)
+    }
+    lines.forEach { line ->
+        Text(
+            text = line,
+            color = color,
+            fontSize = fs,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }
 
 
@@ -248,37 +283,16 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
             ControlKind.SPRING_H -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = false, fromZero = false, markerPos = 0f)
             ControlKind.SPRING_V -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = true, fromZero = false, markerPos = 0f)
             ControlKind.MACRO -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val (up, down) = splitLabel(c.label)
-                val labelColor = Color(0xFFE0D0FF)
-                val labelSize = labelSize(c.size)
-                if (up.isEmpty()) Text("宏", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                else {
-                    Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                }
-                Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
+                LabelLines(c.label, "宏", Color(0xFFE0D0FF), c.size)
+                Text("▶", color = Color(0xFFBB88FF), fontSize = markSize(c.size, 0.95f))
             }
             ControlKind.BUTTON -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val (up, down) = splitLabel(c.label)
-                val labelColor = FG
-                val labelSize = labelSize(c.size)
-                if (up.isEmpty()) Text("按钮", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                else {
-                    Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                }
-                if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
+                LabelLines(c.label, "按钮", FG, c.size)
+                if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = markSize(c.size, 0.62f))
             }
             ControlKind.TOGGLE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val (up, down) = splitLabel(c.label)
-                val labelColor = Color(0xFFCCCCCC)
-                val labelSize = labelSize(c.size)
-                if (up.isEmpty()) Text("开关", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                else {
-                    Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                }
-                Text("关", color = DIM, fontSize = 11.sp)
+                LabelLines(c.label, "开关", Color(0xFFCCCCCC), c.size)
+                Text("关", color = DIM, fontSize = markSize(c.size, 0.75f))
             }
         }
 
@@ -393,14 +407,8 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val (up, down) = splitLabel(c.label)
-            val labelSize = labelSize(c.size)
-            if (up.isEmpty()) Text("按钮", color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            else {
-                Text(up, color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                if (down.isNotEmpty()) Text(down, color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            }
-            if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
+            LabelLines(c.label, "按钮", FG, c.size)
+            if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = markSize(c.size, 0.62f))
         }
     }
 }
@@ -421,15 +429,8 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val (up, down) = splitLabel(c.label)
-            val labelColor = if (on) ACCENT else Color(0xFFCCCCCC)
-            val labelSize = labelSize(c.size)
-            if (up.isEmpty()) Text("开关", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            else {
-                Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            }
-            Text(if (on) "开" else "关", color = if (on) ACCENT else DIM, fontSize = 11.sp)
+            LabelLines(c.label, "开关", if (on) ACCENT else Color(0xFFCCCCCC), c.size)
+            Text(if (on) "开" else "关", color = if (on) ACCENT else DIM, fontSize = markSize(c.size, 0.75f))
         }
     }
 }
@@ -682,15 +683,8 @@ private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Uni
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val (up, down) = splitLabel(c.label)
-            val labelColor = Color(0xFFE0D0FF)
-            val labelSize = labelSize(c.size)
-            if (up.isEmpty()) Text("宏", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            else {
-                Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            }
-            Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
+            LabelLines(c.label, "宏", Color(0xFFE0D0FF), c.size)
+            Text("▶", color = Color(0xFFBB88FF), fontSize = markSize(c.size, 0.95f))
         }
     }
 }
