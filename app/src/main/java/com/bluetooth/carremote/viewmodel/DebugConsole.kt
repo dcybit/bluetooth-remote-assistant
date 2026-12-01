@@ -153,7 +153,8 @@ object DebugConsole {
     }
 
     fun sendQuick(cmd: String) {
-        doSend(cmd)
+        // 快捷指令始终作为文本发送，不受 HEX 发送模式影响
+        doSendText(cmd)
         rememberCommand(cmd)
     }
 
@@ -168,12 +169,17 @@ object DebugConsole {
             addEntry(DebugDir.TX, text.trim(), bytes, failed = !ok)
             if (!ok) appendSystem("发送失败：设备未连接")
         } else {
-            val suffix = SettingsRepo.newLineMode.value.suffix
-            val payload = (text + suffix).toByteArray(SettingsRepo.textEncoding.value.charset)
-            val ok = BluetoothManager.send(text)
-            addEntry(DebugDir.TX, text, payload, failed = !ok)
-            if (!ok) appendSystem("发送失败：设备未连接")
-            }
+            doSendText(text)
+        }
+    }
+
+    /** 始终按文本方式发送，忽略 HEX 模式。快捷指令等预设内容走这里 */
+    private fun doSendText(text: String) {
+        val suffix = SettingsRepo.newLineMode.value.suffix
+        val payload = (text + suffix).toByteArray(SettingsRepo.textEncoding.value.charset)
+        val ok = BluetoothManager.send(text)
+        addEntry(DebugDir.TX, text, payload, failed = !ok)
+        if (!ok) appendSystem("发送失败：设备未连接")
     }
 
     private fun rememberCommand(text: String) {

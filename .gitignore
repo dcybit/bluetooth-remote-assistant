@@ -29,3 +29,12 @@ local.properties
 # 系统
 .DS_Store
 Thumbs.db
+
+# tools/ 目录下的调试临时文件
+tools/*.xml
+tools/*.png
+tools/*.log
+tools/*.txt
+tools/*.bin
+tools/__pycache__/
+*.log

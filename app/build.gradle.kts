@@ -44,6 +44,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Gradle toolchain: 自动下载 JDK 21（AGP 8.7.x 需要 JDK 17+）
+    kotlin {
+        jvmToolchain(21)
+    }
+    java {
+        toolchain {
+            languageVersion.set(JavaLanguageVersion.of(21))
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -70,4 +79,7 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // 单元测试依赖
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
