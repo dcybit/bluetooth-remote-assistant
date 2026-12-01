@@ -66,15 +66,15 @@ object BluetoothManager : TransportCallback {
     private val _rawData = MutableSharedFlow<ByteArray>(extraBufferCapacity = 256)
     val rawData: SharedFlow<ByteArray> = _rawData.asSharedFlow()
 
-    private var currentTransport: Transport? = null
-    private var pendingAddress: String? = null
-    private var triedFallback = false
-    private var forceTransport: TransportType = TransportType.UNKNOWN
-    private var allowCrossFallback = true
+    @Volatile private var currentTransport: Transport? = null
+    @Volatile private var pendingAddress: String? = null
+    @Volatile private var triedFallback = false
+    @Volatile private var forceTransport: TransportType = TransportType.UNKNOWN
+    @Volatile private var allowCrossFallback = true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var reconnectJob: Job? = null
-    private var reconnectAddress: String? = null
+    @Volatile private var reconnectAddress: String? = null
     private var reconnectAttempt = 0
 
     private val deviceMap = LinkedHashMap<String, BleDeviceInfo>()
@@ -179,8 +179,10 @@ object BluetoothManager : TransportCallback {
     fun startScan() {
         val a = adapter ?: run { log("设备不支持蓝牙"); return }
         if (!hasScanPermission()) { log("缺少扫描权限"); return }
-        deviceMap.clear()
-        _devices.value = emptyList()
+        synchronized(deviceMap) {
+            deviceMap.clear()
+            _devices.value = emptyList()
+        }
         // 已配对设备先填入
         bondedDevices().forEach { addDevice(it) }
         _scanning.value = true
@@ -220,20 +222,24 @@ object BluetoothManager : TransportCallback {
     }
 
     private fun addDevice(info: BleDeviceInfo) {
-        val existing = deviceMap[info.address]
-        val merged = if (existing == null) {
-            info
-        } else {
-            existing.copy(
-                name = if (info.name.isNotBlank() && info.name != "(未知设备)") info.name else existing.name,
-                transport = DeviceClassifier.mergeTransport(existing.transport, info.name, info.transport),
-                rssi = if (info.rssi != 0) info.rssi else existing.rssi,
-                bonded = existing.bonded || info.bonded,
-            )
+        // BLE ScanCallback 在 binder 线程回调、经典广播在主线程回调，二者并发写 deviceMap，
+        // 统一加锁避免 LinkedHashMap 并发修改导致丢失设备或异常。
+        synchronized(deviceMap) {
+            val existing = deviceMap[info.address]
+            val merged = if (existing == null) {
+                info
+            } else {
+                existing.copy(
+                    name = if (info.name.isNotBlank() && info.name != "(未知设备)") info.name else existing.name,
+                    transport = DeviceClassifier.mergeTransport(existing.transport, info.name, info.transport),
+                    rssi = if (info.rssi != 0) info.rssi else existing.rssi,
+                    bonded = existing.bonded || info.bonded,
+                )
+            }
+            if (merged == existing) return
+            deviceMap[info.address] = merged
+            publishDevices()
         }
-        if (merged == existing) return
-        deviceMap[info.address] = merged
-        publishDevices()
     }
 
     /**

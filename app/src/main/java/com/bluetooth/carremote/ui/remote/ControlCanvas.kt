@@ -378,18 +378,17 @@ private fun canSend(lastSend: Long, rateMs: Long): Pair<Boolean, Long> {
 
 @Composable
 private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
-    var pressed by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
+    var pressed by remember(c.id) { mutableStateOf(false) }
 
-    // 长按循环：dragging=true 时持续按 rateMs 节流发送指令，松手立即停止
-    LaunchedEffect(dragging, c.cmd, c.cmdLong, c.rateMs) {
-        if (dragging) {
-            val cmdText = c.cmdLong.ifEmpty { c.cmd }
-            val rate = c.rateMs.coerceAtLeast(20L)
-            while (isActive) {
-                if (cmdText.isNotEmpty()) onSend(cmdText)
-                delay(rate)
-            }
+    // 按住即发送：按下立即发送一次，持续按住按 rateMs 节流重复发送，松手立即停止
+    LaunchedEffect(pressed, c.cmd, c.cmdLong, c.rateMs) {
+        if (!pressed) return@LaunchedEffect
+        val cmdText = c.cmdLong.ifEmpty { c.cmd }
+        val rate = c.rateMs.coerceAtLeast(20L)
+        if (cmdText.isNotEmpty()) onSend(cmdText)
+        while (isActive) {
+            delay(rate)
+            if (cmdText.isNotEmpty()) onSend(cmdText)
         }
     }
 
@@ -397,12 +396,22 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (pressed) Color(0xFF2E4636) else Color(0xFF222222))
             .pointerInput(c.id) {
-                detectDragGestures(
-                    onDragStart = { pressed = true; dragging = true },
-                    onDragEnd = { pressed = false; dragging = false },
-                    onDragCancel = { pressed = false; dragging = false },
-                    onDrag = { change, _ -> change.consume() },
-                )
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    pressed = true
+                    val pointerId = down.id
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                    }
+                    pressed = false
+                }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -415,7 +424,7 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
 
 @Composable
 private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
-    var on by androidx.compose.runtime.mutableStateOf(false)
+    var on by remember(c.id) { mutableStateOf(false) }
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (on) Color(0xFF1F3A2A) else Color(0xFF222222))
@@ -670,7 +679,7 @@ private fun RuntimeSpring(c: ControlComponent, vertical: Boolean, onSend: (Strin
 
 @Composable
 private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Unit)?) {
-    var pressed by androidx.compose.runtime.mutableStateOf(false)
+    var pressed by remember(c.id) { mutableStateOf(false) }
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (pressed) Color(0xFF3A2A4F) else Color(0xFF2A1F3A))
