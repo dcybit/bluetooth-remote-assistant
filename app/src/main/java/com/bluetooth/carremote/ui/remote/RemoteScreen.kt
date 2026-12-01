@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -454,20 +455,29 @@ private fun ControlPage(
             IconButton(onClick = onExit) {
                 Icon(Icons.Filled.ArrowBack, "退出", tint = Color(0xFFCCCCCC))
             }
-            Text(profile.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(12.dp))
-            ConnectionBadge(state, connectedName)
-            Spacer(Modifier.weight(1f))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    profile.name,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(8.dp))
+                ConnectionBadge(state, connectedName)
+            }
             if (recording) {
                 Icon(Icons.Filled.FiberManualRecord, null, tint = Color(0xFFFF5252), modifier = Modifier.size(16.dp))
                 Text(" $recordCount 步 ", color = Color(0xFFFFAB91), fontSize = 12.sp)
             }
-            DarkButton(if (recording) "停止录制" else "宏录制", onClick = onRecordToggle)
-            Spacer(Modifier.width(6.dp))
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Filled.Edit, "编辑布局", tint = Color(0xFF888888), modifier = Modifier.size(20.dp))
+            DarkButton(if (recording) "停止录制" else "宏录制", onClick = onRecordToggle, compact = true)
+            Spacer(Modifier.width(4.dp))
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Edit, "编辑布局", tint = Color(0xFF888888), modifier = Modifier.size(18.dp))
             }
-            IconButton(onClick = onOpenSettings) {
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
             }
         }
