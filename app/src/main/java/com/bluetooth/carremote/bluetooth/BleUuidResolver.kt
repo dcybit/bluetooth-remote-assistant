@@ -58,6 +58,33 @@ object BleUuidResolver {
         Profile("Nordic UART", SVC_NUS, CHR_NUS_RX, CHR_NUS_TX),
     )
 
+    /** 自定义 UUID 优先；为空或非法时回退自动识别 */
+    fun resolve(
+        gatt: BluetoothGatt,
+        customEnabled: Boolean,
+        serviceUuid: String,
+        writeUuid: String,
+        notifyUuid: String,
+    ): ResolvedCharacteristics? {
+        if (customEnabled && serviceUuid.isNotBlank() && writeUuid.isNotBlank()) {
+            val svcUuid = parseUuid(serviceUuid)
+            val wrUuid = parseUuid(writeUuid)
+            val ntUuid = parseUuid(notifyUuid)
+            val svc = gatt.services?.firstOrNull { it.uuid == svcUuid }
+            val write = svc?.getCharacteristic(wrUuid)
+            if (svc != null && write != null) {
+                val notify = if (ntUuid != null) svc.getCharacteristic(ntUuid) else null
+                return ResolvedCharacteristics(svc, write, notify ?: write, "自定义 UUID")
+            }
+        }
+        return resolve(gatt)
+    }
+
+    private fun parseUuid(text: String): UUID? = runCatching {
+        val v = text.trim().removePrefix("0x")
+        if (v.length == 4) fromShort(v) else UUID.fromString(v)
+    }.getOrNull()
+
     /** 在已发现服务的 GATT 中解析可用的写/通知特征 */
     fun resolve(gatt: BluetoothGatt): ResolvedCharacteristics? {
         val services = gatt.services ?: return null

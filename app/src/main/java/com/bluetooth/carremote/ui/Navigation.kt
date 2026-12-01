@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -21,20 +22,23 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.bluetooth.carremote.data.L10n
+import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.ui.debug.DebugScreen
 import com.bluetooth.carremote.ui.devices.DevicesScreen
 import com.bluetooth.carremote.ui.help.HelpScreen
 import com.bluetooth.carremote.ui.home.HomeScreen
 import com.bluetooth.carremote.ui.remote.RemoteScreen
 import com.bluetooth.carremote.ui.settings.SettingsScreen
+import com.bluetooth.carremote.ui.wave.WaveScreen
 
 private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private val tabs = listOf(
-    Tab("home", "主页", Icons.Filled.Home),
-    Tab("devices", "蓝牙", Icons.Filled.Bluetooth),
-    Tab("debug", "调试", Icons.Filled.Terminal),
-    Tab("remote", "遥控", Icons.Filled.SportsEsports),
+    Tab("home", "home", Icons.Filled.Home),
+    Tab("devices", "bluetooth", Icons.Filled.Bluetooth),
+    Tab("debug", "debug", Icons.Filled.Terminal),
+    Tab("remote", "remote", Icons.Filled.SportsEsports),
 )
 
 @Composable
@@ -42,6 +46,7 @@ fun AppNav() {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
+    val language by SettingsRepo.language.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = Color.Black,
@@ -64,7 +69,7 @@ fun AppNav() {
                                 }
                             },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
+                            label = { Text(L10n.text(tab.label, language)) },
                         )
                     }
                 }
@@ -82,6 +87,7 @@ fun AppNav() {
             composable("debug") { DebugScreen(nav) }
             composable("settings") { SettingsScreen(nav) }
             composable("help") { HelpScreen(nav) }
+            composable("wave") { WaveScreen(nav) }
         }
     }
 }

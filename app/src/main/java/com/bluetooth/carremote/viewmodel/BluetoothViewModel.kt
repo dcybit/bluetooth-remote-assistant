@@ -24,4 +24,6 @@ class BluetoothViewModel : ViewModel() {
     fun connectByAddress(address: String) = BluetoothManager.connectByAddress(address)
     fun isValidMacAddress(address: String): Boolean = BluetoothManager.isValidMacAddress(address)
     fun disconnect() = BluetoothManager.disconnect()
+    fun startServer() = BluetoothManager.startServer()
+    fun stopServer() = BluetoothManager.stopServer()
 }

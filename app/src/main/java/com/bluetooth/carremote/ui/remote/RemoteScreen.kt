@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,7 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,6 +111,9 @@ fun RemoteScreen(nav: NavController) {
     var menuTarget by remember { mutableStateOf<RemoteProfile?>(null) }
     var renameTarget by remember { mutableStateOf<RemoteProfile?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importDraft by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
 
     val active = profiles.firstOrNull { it.id == activeId }
 
@@ -172,6 +178,11 @@ fun RemoteScreen(nav: NavController) {
                 onEdit = { p -> editing = p; page = RemotePage.EDITOR },
                 onLongPress = { p -> menuTarget = p },
                 onOpenSettings = openSettings,
+                onExport = {
+                    clipboard.setText(AnnotatedString(ProfileRepo.exportJson()))
+                    Toast.makeText(context, "配置 JSON 已复制", Toast.LENGTH_SHORT).show()
+                },
+                onImport = { showImportDialog = true },
             )
 
             RemotePage.CONTROL -> {
@@ -317,6 +328,29 @@ fun RemoteScreen(nav: NavController) {
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("取消", color = Color(0xFF888888)) } },
         )
     }
+
+    if (showImportDialog) {
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { showImportDialog = false },
+            title = { Text("导入遥控配置", color = Color.White) },
+            text = {
+                Column {
+                    Text("粘贴之前导出的配置 JSON", color = Color(0xFF888888), fontSize = 11.sp)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = importDraft, onValueChange = { importDraft = it }, minLines = 5, maxLines = 10)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val count = runCatching { ProfileRepo.importJson(importDraft) }.getOrDefault(0)
+                    Toast.makeText(context, if (count > 0) "已导入 $count 套配置" else "导入失败", Toast.LENGTH_SHORT).show()
+                    showImportDialog = false
+                }) { Text("导入", color = ACCENT) }
+            },
+            dismissButton = { TextButton(onClick = { showImportDialog = false }) { Text("取消", color = Color(0xFF888888)) } },
+        )
+    }
 }
 
 /* ---------------- 遥控器列表页 ---------------- */
@@ -331,6 +365,8 @@ private fun RemoteListPage(
     onEdit: (RemoteProfile) -> Unit,
     onLongPress: (RemoteProfile) -> Unit,
     onOpenSettings: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
@@ -360,6 +396,8 @@ private fun RemoteListPage(
                 ProfileRow(p, onOpen, onEdit, onLongPress)
             }
             item { AddRow("自定义 +", "新建横屏遥控配置") { onCustom(true) } }
+            item { AddRow("导出配置", "复制全部遥控配置为 JSON") { onExport() } }
+            item { AddRow("导入配置", "从剪贴板粘贴配置 JSON") { onImport() } }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }

@@ -11,6 +11,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.bluetooth.carremote.data.ConnectionState
+import com.bluetooth.carremote.data.SettingsRepo
 import java.util.ArrayDeque
 import java.util.UUID
 
@@ -48,7 +49,13 @@ class BleTransport(
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            val r = BleUuidResolver.resolve(g)
+            val r = BleUuidResolver.resolve(
+                g,
+                SettingsRepo.customUuidEnabled.value,
+                SettingsRepo.customServiceUuid.value,
+                SettingsRepo.customWriteUuid.value,
+                SettingsRepo.customNotifyUuid.value,
+            )
             if (r == null || r.write == null) {
                 callback.onState(ConnectionState.FAILED, "未找到可写特征，该模块可能不兼容")
                 return
@@ -57,6 +64,10 @@ class BleTransport(
             // 先启用通知，不并发请求 MTU：部分模块在 MTU 交换期间会丢弃后续 ATT 请求，
             // 导致写入队列一直阻塞（writeCharacteristic 持续返回 false）
             r.notify?.let { enableNotification(g, it) }
+            val requestedMtu = SettingsRepo.bleMtu.value
+            if (requestedMtu in 23..512) {
+                runCatching { g.requestMtu(requestedMtu) }
+            }
             callback.onState(ConnectionState.CONNECTED, "已连接：${r.profileName}")
         }
 

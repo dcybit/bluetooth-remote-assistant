@@ -25,15 +25,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bluetooth.carremote.data.BleDeviceInfo
 import com.bluetooth.carremote.data.ConnectionState
+import com.bluetooth.carremote.data.L10n
+import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.data.TransportType
 import com.bluetooth.carremote.ui.common.ConnectionBadge
 import com.bluetooth.carremote.ui.common.DarkButton
@@ -67,8 +76,19 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
     val state by vm.state.collectAsState()
     val connectedName by vm.connectedName.collectAsState()
     val btEnabled = remember { vm.isBluetoothEnabled() }
+    val favorites by SettingsRepo.favoriteDevices.collectAsState()
+    val language by SettingsRepo.language.collectAsState()
     val context = LocalContext.current
     var manualMac by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var aliasTarget by remember { mutableStateOf<BleDeviceInfo?>(null) }
+    var aliasDraft by remember { mutableStateOf("") }
+
+    val filteredDevices = devices.filter { dev ->
+        val alias = favorites[dev.address].orEmpty()
+        val q = search.trim()
+        q.isEmpty() || dev.name.contains(q, true) || dev.address.contains(q, true) || alias.contains(q, true)
+    }.sortedByDescending { favorites.containsKey(it.address) }
 
     fun doManualConnect() {
         val trimmed = manualMac.trim()
@@ -105,7 +125,7 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             Modifier.fillMaxWidth().padding(vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("蓝牙连接", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(L10n.text("title_devices", language), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             DarkButton(if (scanning) "停止" else "扫描", onClick = { ensureAndScan() })
         }
@@ -114,6 +134,10 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ConnectionBadge(state, connectedName)
                 Spacer(Modifier.weight(1f))
+                OutlinedButton(onClick = {
+                    if (connectedName == "SPP 服务端") vm.stopServer() else vm.startServer()
+                }) { Text(if (connectedName == "SPP 服务端") "停止服务端" else "服务端") }
+                Spacer(Modifier.size(4.dp))
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.CONNECTING) {
                     OutlinedButton(onClick = { vm.disconnect() }) {
                         Icon(Icons.Filled.Close, null, modifier = Modifier.size(16.dp))
@@ -166,10 +190,20 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("设备列表（${devices.size}）", color = Color(0xFF9AA0A6), fontSize = 13.sp)
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("搜索设备名 / MAC / 别名", color = Color(0xFF555555), fontSize = 12.sp) },
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF888888), modifier = Modifier.size(18.dp)) },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("设备列表（${filteredDevices.size}）", color = Color(0xFF9AA0A6), fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
 
-        if (devices.isEmpty()) {
+        if (filteredDevices.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.BluetoothSearching, null, tint = Color(0xFF444444), modifier = Modifier.size(48.dp))
@@ -179,19 +213,56 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(devices, key = { it.address }) { dev ->
-                    DeviceRow(dev, isCurrent = dev.address != "" && connectedName.isNotEmpty() && state == ConnectionState.CONNECTED) {
-                        vm.connect(dev)
-                    }
+                items(filteredDevices, key = { it.address }) { dev ->
+                    DeviceRow(
+                        dev = dev,
+                        alias = favorites[dev.address].orEmpty(),
+                        favorite = favorites.containsKey(dev.address),
+                        isCurrent = dev.address != "" && connectedName.isNotEmpty() && state == ConnectionState.CONNECTED,
+                        onClick = { vm.connect(dev) },
+                        onToggleFavorite = { SettingsRepo.setFavorite(dev.address, if (favorites.containsKey(dev.address)) null else dev.name) },
+                        onRename = { aliasTarget = dev; aliasDraft = favorites[dev.address].orEmpty().ifEmpty { dev.name } },
+                    )
                 }
                 item { Spacer(Modifier.height(24.dp)) }
             }
+        }
+
+        aliasTarget?.let { target ->
+            AlertDialog(
+                containerColor = Color(0xFF1C1C1C),
+                onDismissRequest = { aliasTarget = null },
+                title = { Text("设备别名", color = Color.White) },
+                text = {
+                    OutlinedTextField(
+                        value = aliasDraft,
+                        onValueChange = { aliasDraft = it },
+                        label = { Text("备注名称") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        SettingsRepo.setFavorite(target.address, aliasDraft.trim().ifEmpty { target.name })
+                        aliasTarget = null
+                    }) { Text("保存", color = Color(0xFF3DDC84)) }
+                },
+                dismissButton = { TextButton(onClick = { aliasTarget = null }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            )
         }
     }
 }
 
 @Composable
-private fun DeviceRow(dev: BleDeviceInfo, isCurrent: Boolean, onClick: () -> Unit) {
+private fun DeviceRow(
+    dev: BleDeviceInfo,
+    alias: String,
+    favorite: Boolean,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onRename: () -> Unit,
+) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
@@ -202,9 +273,20 @@ private fun DeviceRow(dev: BleDeviceInfo, isCurrent: Boolean, onClick: () -> Uni
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(dev.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(alias.ifEmpty { dev.name }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(3.dp))
                 Text(dev.address, color = Color(0xFF777777), fontSize = 11.sp)
+            }
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    contentDescription = if (favorite) "取消收藏" else "收藏",
+                    tint = if (favorite) Color(0xFFFFC107) else Color(0xFF777777),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.Edit, "设置别名", tint = Color(0xFF888888), modifier = Modifier.size(16.dp))
             }
             TypeChip(dev.transport)
             if (dev.bonded) {

@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.bluetooth.carremote.bluetooth.BluetoothManager
+import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.Macro
 import com.bluetooth.carremote.data.MacroRepo
+import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.ui.common.ConnectionBadge
 import com.bluetooth.carremote.ui.common.SectionCard
 import com.bluetooth.carremote.viewmodel.RemoteViewModel
@@ -50,6 +52,7 @@ fun HomeScreen(nav: NavController) {
     val state by BluetoothManager.state.collectAsState()
     val connectedName by BluetoothManager.connectedName.collectAsState()
     val macros by MacroRepo.macros.collectAsState()
+    val language by SettingsRepo.language.collectAsState()
     val remoteVm: RemoteViewModel = viewModel()
 
     LazyColumn(
@@ -63,7 +66,7 @@ fun HomeScreen(nav: NavController) {
                 Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("蓝牙遥控助手", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(L10n.text("title_home", language), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(10.dp))
                 Row(Modifier.clickable { nav.navigate("devices") }, verticalAlignment = Alignment.CenterVertically) {
                     ConnectionBadge(state, connectedName)

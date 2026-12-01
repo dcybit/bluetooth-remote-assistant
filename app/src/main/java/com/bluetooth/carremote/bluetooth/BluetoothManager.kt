@@ -322,6 +322,20 @@ object BluetoothManager : TransportCallback {
         startConnect(BleDeviceInfo(name = name, address = addr, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
     }
 
+    /** 本机作为 SPP 服务端，等待客户端连入（同一时间支持一个客户端） */
+    fun startServer() {
+        val a = adapter ?: run { log("设备不支持蓝牙"); return }
+        if (!isBluetoothEnabled()) { log("蓝牙未开启，无法启动服务端"); return }
+        cancelReconnect()
+        reconnectAddress = null
+        disconnectTransport()
+        _connectedName.value = "SPP 服务端"
+        currentTransport = ClassicServerTransport(a, this)
+        currentTransport?.connect("")
+    }
+
+    fun stopServer() = disconnect()
+
     private fun cancelReconnect() {
         reconnectJob?.cancel()
         reconnectJob = null

@@ -23,6 +23,26 @@ object ProfileRepo {
         _profiles.value = if (loaded.isEmpty()) defaults() else loaded
     }
 
+    fun exportJson(): String = toJson(_profiles.value).toString()
+
+    /** 导入配置：重新生成 id，避免与现有配置冲突 */
+    fun importJson(json: String): Int {
+        val incoming = parse(json)
+        if (incoming.isEmpty()) return 0
+        val list = _profiles.value.toMutableList()
+        incoming.forEach { p ->
+            list += p.copy(
+                id = newId(),
+                name = "${p.name}（导入）",
+                builtin = false,
+                components = p.components.map { it.copy(id = newIdForComponent()) },
+            )
+        }
+        _profiles.value = list
+        persist(list)
+        return incoming.size
+    }
+
     fun save(profile: RemoteProfile) {
         val list = _profiles.value.toMutableList()
         val idx = list.indexOfFirst { it.id == profile.id }
@@ -47,8 +67,33 @@ object ProfileRepo {
         prefs.edit().putString(KEY, toJson(list).toString()).apply()
     }
 
-    // ---------------- 默认配置（已清空，全部由用户自定义） ----------------
-    private fun defaults(): List<RemoteProfile> = emptyList()
+    // ---------------- 内置模板 ----------------
+    private fun defaults(): List<RemoteProfile> = listOf(
+        RemoteProfile(
+            id = "tpl_basic_portrait",
+            name = "基础竖屏模板",
+            landscape = false,
+            builtin = true,
+            components = listOf(
+                ControlComponent(newIdForComponent(), ControlKind.BUTTON, "前进", "W", x = 0.5f, y = 0.2f, size = 96),
+                ControlComponent(newIdForComponent(), ControlKind.BUTTON, "后退", "S", x = 0.5f, y = 0.72f, size = 96),
+                ControlComponent(newIdForComponent(), ControlKind.BUTTON, "左转", "A", x = 0.2f, y = 0.46f, size = 96),
+                ControlComponent(newIdForComponent(), ControlKind.BUTTON, "右转", "D", x = 0.8f, y = 0.46f, size = 96),
+                ControlComponent(newIdForComponent(), ControlKind.JOYSTICK, "摇杆", "J {x},{y}", x = 0.5f, y = 0.46f, size = 150),
+            ),
+        ),
+        RemoteProfile(
+            id = "tpl_basic_landscape",
+            name = "基础横屏模板",
+            landscape = true,
+            builtin = true,
+            components = listOf(
+                ControlComponent(newIdForComponent(), ControlKind.SPRING_H, "横向回中", "X {x}", x = 0.25f, y = 0.3f, size = 120),
+                ControlComponent(newIdForComponent(), ControlKind.SPRING_V, "纵向回中", "Y {y}", x = 0.75f, y = 0.3f, size = 120),
+                ControlComponent(newIdForComponent(), ControlKind.SLIDER_H, "亮度", "L {v}", x = 0.5f, y = 0.72f, size = 140),
+            ),
+        ),
+    )
 
     // ---------------- JSON ----------------
     private fun toJson(list: List<RemoteProfile>): JSONArray = JSONArray().apply {

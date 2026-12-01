@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Close
@@ -30,7 +31,12 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsEsports
@@ -93,6 +99,11 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem("蓝牙", "进入蓝牙连接页或表示蓝牙未开启", Icons.Filled.Bluetooth))
             HelpRow(HelpItem("雷达", "正在扫描附近设备", Icons.Filled.BluetoothSearching))
             HelpRow(HelpItem("刷新", "重新扫描设备", Icons.Filled.Refresh))
+            HelpRow(HelpItem("放大镜", "按设备名 / MAC / 别名搜索", Icons.Filled.Search))
+            HelpRow(HelpItem("星标", "收藏 / 取消收藏设备，收藏设备优先显示", Icons.Filled.Star))
+            HelpRow(HelpItem("空心星", "未收藏设备", Icons.Filled.StarBorder))
+            HelpRow(HelpItem("铅笔", "设置设备别名（长按星标旁按钮）", Icons.Filled.Edit))
+            HelpRow(HelpItem("服务端", "本机作为 SPP 服务端等待客户端连入", symbol = "S"))
             HelpRow(HelpItem("×", "断开当前连接", Icons.Filled.Close))
         }
         Spacer(Modifier.height(10.dp))
@@ -106,7 +117,14 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem("+", "添加快捷指令", Icons.Filled.Add))
             HelpRow(HelpItem("发送", "发送输入框内容", Icons.Filled.Send))
             HelpRow(HelpItem("时钟", "历史命令", Icons.Filled.History))
-            HelpRow(HelpItem("HEX", "十六进制显示/发送；把文字按当前中文编码转换为字节显示"))
+            HelpRow(HelpItem("HEX", "十六进制显示/发送；把文字按当前中文编码转换为字节显示", symbol = "HEX"))
+            HelpRow(HelpItem("放大镜", "按关键词过滤日志", Icons.Filled.Search))
+            HelpRow(HelpItem("保存", "把日志保存为 txt 并分享", Icons.Filled.Save))
+            HelpRow(HelpItem("图表", "实时波形：解析接收数值并绘制多通道曲线", Icons.Filled.ShowChart))
+            HelpRow(HelpItem("回形针", "读取本地文件并按原始字节发送", Icons.Filled.AttachFile))
+            HelpRow(HelpItem("自定义循环", "设置间隔与次数后重复发送输入内容", symbol = "↻"))
+            HelpRow(HelpItem("脚本", "每行一条指令，按顺序间隔发送", symbol = "≡"))
+            HelpRow(HelpItem("CRC", "计算输入框内容的 CRC32 并追加", symbol = "#"))
         }
         Spacer(Modifier.height(10.dp))
 
@@ -118,12 +136,29 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem("红点", "宏录制中，旁边数字为已录制步数", Icons.Filled.FiberManualRecord))
             HelpRow(HelpItem("三横线", "打开组件列表菜单", Icons.Filled.Menu))
             HelpRow(HelpItem("垃圾桶", "删除组件", Icons.Filled.Delete))
+            HelpRow(HelpItem("导出配置", "复制全部遥控配置为 JSON", Icons.Filled.Share))
+            HelpRow(HelpItem("导入配置", "从剪贴板粘贴配置 JSON", Icons.Filled.ContentCopy))
         }
         Spacer(Modifier.height(10.dp))
 
         SectionCard(title = "设置页") {
             HelpRow(HelpItem("铅笔", "重命名宏", Icons.Filled.Edit))
+            HelpRow(HelpItem("三横线", "编辑宏步骤的延时与指令", Icons.Filled.Menu))
             HelpRow(HelpItem("垃圾桶", "删除宏", Icons.Filled.Delete))
+            HelpRow(HelpItem("MTU", "BLE MTU 协商字节数", symbol = "M"))
+            HelpRow(HelpItem("UUID", "自定义 BLE 服务与特征 UUID", symbol = "U"))
+            HelpRow(HelpItem("语言", "界面语言：跟随系统 / 中文 / English", symbol = "文"))
+            HelpRow(HelpItem("通知", "后台保活通知，降低连接被回收概率", Icons.Filled.Settings))
+        }
+        Spacer(Modifier.height(10.dp))
+
+        SectionCard(title = "FAQ / 排错") {
+            HelpRow(HelpItem("搜不到设备", "确认模块已上电并处于可发现模式；Android 11 以下需定位权限，12+ 需附近设备权限", symbol = "?"))
+            HelpRow(HelpItem("连接后立即断开", "检查模块供电与波特率；打开自动重连可尝试恢复", symbol = "?"))
+            HelpRow(HelpItem("中文乱码", "设置页切换 UTF-8 / GBK，确保手机与模块两端编码一致", symbol = "?"))
+            HelpRow(HelpItem("HEX 发送失败", "输入需为偶数个十六进制字符，支持空格、逗号与 0x 前缀", symbol = "?"))
+            HelpRow(HelpItem("BLE 写入无反应", "确认自定义 UUID 正确，或关闭自定义 UUID 让应用自动识别", symbol = "?"))
+            HelpRow(HelpItem("后台断连", "开启后台保活通知并关闭电池优化；物理干扰与距离也会影响", symbol = "?"))
         }
         Spacer(Modifier.height(20.dp))
     }

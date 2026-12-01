@@ -1,7 +1,11 @@
 package com.bluetooth.carremote.ui.debug
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -39,8 +43,12 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.VerticalAlignBottom
@@ -83,14 +91,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.bluetooth.carremote.data.ConnectionState
+import com.bluetooth.carremote.data.L10n
+import com.bluetooth.carremote.data.LogFileRepo
 import com.bluetooth.carremote.data.NewLineMode
+import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.ui.common.ConnectionBadge
 import com.bluetooth.carremote.viewmodel.DebugConsole
 import com.bluetooth.carremote.viewmodel.DebugDir
 import com.bluetooth.carremote.viewmodel.DebugEntry
 import com.bluetooth.carremote.viewmodel.DebugStats
 import com.bluetooth.carremote.viewmodel.LogFilter
+import com.bluetooth.carremote.viewmodel.parseHexInput
 import kotlinx.coroutines.launch
+import java.util.zip.CRC32
 
 /** 主色 */
 private val Accent = Color(0xFF3DDC84)
@@ -111,10 +124,16 @@ fun DebugScreen(nav: NavController) {
     val history by DebugConsole.history.collectAsStateWithLifecycle()
     val state by DebugConsole.state.collectAsStateWithLifecycle()
     val connectedName by DebugConsole.connectedName.collectAsStateWithLifecycle()
+    val keyword by DebugConsole.keyword.collectAsStateWithLifecycle()
+    val language by SettingsRepo.language.collectAsStateWithLifecycle()
 
-    val visible = remember(entries, filter) {
+    val visible = remember(entries, filter, keyword) {
         val dir = filter.dir
-        if (dir == null) entries else entries.filter { it.dir == dir }
+        val kw = keyword.trim()
+        entries.filter { entry ->
+            (dir == null || entry.dir == dir) &&
+                (kw.isEmpty() || entry.display(showHex).contains(kw, true) || entry.timeText.contains(kw))
+        }
     }
 
     val listState = rememberLazyListState()
@@ -122,6 +141,19 @@ fun DebugScreen(nav: NavController) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var showQuickManager by remember { mutableStateOf(false) }
+    var showLoopDialog by remember { mutableStateOf(false) }
+    var showScriptDialog by remember { mutableStateOf(false) }
+    var loopDraft by remember { mutableStateOf(SettingsRepo.loopIntervalMs.value.toString()) }
+    var timesDraft by remember { mutableStateOf(SettingsRepo.loopTimes.value.toString()) }
+    var scriptDraft by remember { mutableStateOf("") }
+    var scriptInterval by remember { mutableStateOf("200") }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes != null) DebugConsole.sendRawBytes(bytes)
+        }.onFailure { Toast.makeText(context, "读取文件失败：${it.message}", Toast.LENGTH_LONG).show() }
+    }
 
     // 自动滚动：仅在“跟随”开启时贴底，避免查看历史时被新数据拽走
     LaunchedEffect(autoScroll, filter, visible.size) {
@@ -165,7 +197,43 @@ fun DebugScreen(nav: NavController) {
             name = connectedName,
             onOpenDevices = { nav.navigate("devices") },
             onOpenSettings = { nav.navigate("settings") },
+            language = language,
         )
+
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = keyword,
+                onValueChange = { DebugConsole.setKeyword(it) },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("搜索日志", color = Color(0xFF555555), fontSize = 12.sp) },
+                leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF888888), modifier = Modifier.size(16.dp)) },
+                singleLine = true,
+            )
+            Spacer(Modifier.width(4.dp))
+            IconButton(onClick = {
+                val text = DebugConsole.snapshot()
+                if (text.isEmpty()) {
+                    Toast.makeText(context, "暂无日志可保存", Toast.LENGTH_SHORT).show()
+                } else {
+                    val file = LogFileRepo.save(context, text)
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "保存 / 分享日志文件"))
+                }
+            }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Save, "保存日志", tint = Color(0xFFCCCCCC), modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = { nav.navigate("wave") }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.ShowChart, "波形显示", tint = Color(0xFFCCCCCC), modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = { filePicker.launch("*/*") }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.AttachFile, "发送文件", tint = Color(0xFFCCCCCC), modifier = Modifier.size(18.dp))
+            }
+        }
 
         ConsoleCard(
             visible = visible,
@@ -221,6 +289,17 @@ fun DebugScreen(nav: NavController) {
             onHexSend = { DebugConsole.setHexSend(it) },
             onNewLine = { DebugConsole.setNewLine(it) },
             onRepeat = { DebugConsole.setRepeatInterval(it) },
+            onCustomLoop = { showLoopDialog = true },
+            onScript = { showScriptDialog = true },
+            onCrc = {
+                val bytes = if (hexSend) parseHexInput(input) else input.toByteArray(SettingsRepo.textEncoding.value.charset)
+                if (bytes == null) {
+                    Toast.makeText(context, "十六进制格式无效", Toast.LENGTH_SHORT).show()
+                } else {
+                    val crc = CRC32().apply { update(bytes) }.value
+                    DebugConsole.onInputChange("$input  CRC32=%08X".format(crc))
+                }
+            },
             onUseHistory = { DebugConsole.recallCommand(it) },
         )
     }
@@ -232,6 +311,55 @@ fun DebugScreen(nav: NavController) {
             onRemove = { DebugConsole.removeQuickCommand(it) },
             onReset = { DebugConsole.resetQuickCommands() },
             onDismiss = { showQuickManager = false },
+        )
+    }
+
+    if (showLoopDialog) {
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { showLoopDialog = false },
+            title = { Text("自定义循环发送", color = Color.White) },
+            text = {
+                Column {
+                    OutlinedTextField(value = loopDraft, onValueChange = { loopDraft = it }, label = { Text("间隔（毫秒）") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = timesDraft, onValueChange = { timesDraft = it }, label = { Text("次数（0=无限）") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val interval = loopDraft.toLongOrNull() ?: 1000L
+                    val times = timesDraft.toIntOrNull() ?: 0
+                    SettingsRepo.setLoopConfig(interval, times)
+                    DebugConsole.setRepeatInterval(interval, times)
+                    showLoopDialog = false
+                }) { Text("开始", color = Color(0xFF3DDC84)) }
+            },
+            dismissButton = { TextButton(onClick = { showLoopDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+        )
+    }
+
+    if (showScriptDialog) {
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { showScriptDialog = false },
+            title = { Text("批量脚本发送", color = Color.White) },
+            text = {
+                Column {
+                    Text("每行一条指令，依次发送", color = Color(0xFF888888), fontSize = 11.sp)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = scriptDraft, onValueChange = { scriptDraft = it }, minLines = 4, maxLines = 8)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = scriptInterval, onValueChange = { scriptInterval = it }, label = { Text("行间隔（毫秒）") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    DebugConsole.sendScript(scriptDraft, scriptInterval.toLongOrNull() ?: 200L)
+                    showScriptDialog = false
+                }) { Text("执行", color = Color(0xFF3DDC84)) }
+            },
+            dismissButton = { TextButton(onClick = { showScriptDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
         )
     }
 }
@@ -248,12 +376,13 @@ private fun HeaderRow(
     name: String,
     onOpenDevices: () -> Unit,
     onOpenSettings: () -> Unit,
+    language: String,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("串口调试", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(L10n.text("title_debug", language), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(10.dp))
         Row(Modifier.clickable(onClick = onOpenDevices), verticalAlignment = Alignment.CenterVertically) {
             ConnectionBadge(state, name)
@@ -600,6 +729,9 @@ private fun InputDock(
     onHexSend: (Boolean) -> Unit,
     onNewLine: (NewLineMode) -> Unit,
     onRepeat: (Long) -> Unit,
+    onCustomLoop: () -> Unit,
+    onScript: () -> Unit,
+    onCrc: () -> Unit,
     onUseHistory: (String) -> Unit,
 ) {
     var newLineMenu by remember { mutableStateOf(false) }
@@ -713,6 +845,12 @@ private fun InputDock(
                             }
                     }
                 }
+                Spacer(Modifier.width(6.dp))
+                SmallChip("自定义循环") { onCustomLoop() }
+                Spacer(Modifier.width(6.dp))
+                SmallChip("脚本") { onScript() }
+                Spacer(Modifier.width(6.dp))
+                SmallChip("CRC") { onCrc() }
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { historyMenu = true }, modifier = Modifier.size(32.dp)) {

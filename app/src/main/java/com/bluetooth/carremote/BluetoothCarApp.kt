@@ -6,6 +6,7 @@ import com.bluetooth.carremote.data.MacroRepo
 import com.bluetooth.carremote.data.ProfileRepo
 import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.data.UpdateManager
+import com.bluetooth.carremote.service.ConnectionService
 
 class BluetoothCarApp : Application() {
     override fun onCreate() {
@@ -15,5 +16,6 @@ class BluetoothCarApp : Application() {
         MacroRepo.init(this)
         BluetoothManager.init(this)
         UpdateManager.start(this)
+        if (SettingsRepo.keepAlive.value) ConnectionService.start(this)
     }
 }

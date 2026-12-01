@@ -116,6 +116,9 @@ object DebugConsole {
     private val _history = MutableStateFlow<List<String>>(emptyList())
     val history: StateFlow<List<String>> = _history.asStateFlow()
 
+    private val _keyword = MutableStateFlow("")
+    val keyword: StateFlow<String> = _keyword.asStateFlow()
+
     private val _repeatInterval = MutableStateFlow(0L)
     val repeatInterval: StateFlow<Long> = _repeatInterval.asStateFlow()
 
@@ -189,8 +192,8 @@ object DebugConsole {
 
     fun setNewLine(mode: NewLineMode) = SettingsRepo.setNewLineMode(mode)
 
-    /** 循环发送：intervalMs <= 0 表示停止 */
-    fun setRepeatInterval(intervalMs: Long) {
+    /** 循环发送：intervalMs <= 0 表示停止；times = 0 表示无限 */
+    fun setRepeatInterval(intervalMs: Long, times: Int = 0) {
         repeatJob?.cancel()
         repeatJob = null
         _repeatInterval.value = 0L
@@ -204,9 +207,11 @@ object DebugConsole {
             return
         }
         _repeatInterval.value = intervalMs
-        appendSystem("循环发送已开启，间隔 ${formatInterval(intervalMs)}")
+        val limit = times.coerceAtLeast(0)
+        appendSystem("循环发送已开启，间隔 ${formatInterval(intervalMs)}${if (limit > 0) " ×$limit" else ""}")
         repeatJob = scope.launch {
-            while (isActive) {
+            var sent = 0
+            while (isActive && (limit == 0 || sent < limit)) {
                 if (!BluetoothManager.isConnected()) {
                     appendSystem("连接已断开，循环发送停止")
                     break
@@ -214,12 +219,34 @@ object DebugConsole {
                 val text = _input.value
                 if (text.isEmpty()) break
                 doSend(text)
+                sent++
                 delay(intervalMs)
             }
             _repeatInterval.value = 0L
             repeatJob = null
         }
     }
+
+    /** 脚本：按行依次发送，可指定行间隔 */
+    fun sendScript(script: String, intervalMs: Long): Job? {
+        val lines = script.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (lines.isEmpty() || !BluetoothManager.isConnected()) return null
+        return scope.launch {
+            lines.forEachIndexed { index, line ->
+                if (index > 0) delay(intervalMs)
+                doSend(line)
+            }
+            appendSystem("脚本执行完成，共 ${lines.size} 条")
+        }
+    }
+
+    fun sendRawBytes(data: ByteArray) {
+        if (data.isEmpty()) return
+        val ok = BluetoothManager.sendRaw(data)
+        addEntry(DebugDir.TX, "文件 ${data.size} 字节", data, failed = !ok)
+    }
+
+    fun setKeyword(v: String) { _keyword.value = v }
 
     // ---------------- 快捷指令 ----------------
 

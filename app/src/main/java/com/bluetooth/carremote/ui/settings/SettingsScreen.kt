@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
@@ -44,10 +45,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bluetooth.carremote.BuildConfig
 import com.bluetooth.carremote.data.Macro
+import com.bluetooth.carremote.data.MacroStep
 import com.bluetooth.carremote.data.ModulePreset
 import com.bluetooth.carremote.data.NewLineMode
 import com.bluetooth.carremote.data.TextEncoding
 import com.bluetooth.carremote.data.UpdateRepository
+import com.bluetooth.carremote.service.ConnectionService
 import com.bluetooth.carremote.ui.common.SectionCard
 import com.bluetooth.carremote.viewmodel.SettingsViewModel
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +66,15 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     val autoReconnect by vm.autoReconnect.collectAsState()
     val showHex by vm.showHex.collectAsState()
     val autoUpdate by vm.autoUpdate.collectAsState()
+    val loopIntervalMs by vm.loopIntervalMs.collectAsState()
+    val loopTimes by vm.loopTimes.collectAsState()
+    val bleMtu by vm.bleMtu.collectAsState()
+    val customUuidEnabled by vm.customUuidEnabled.collectAsState()
+    val customServiceUuid by vm.customServiceUuid.collectAsState()
+    val customWriteUuid by vm.customWriteUuid.collectAsState()
+    val customNotifyUuid by vm.customNotifyUuid.collectAsState()
+    val language by vm.language.collectAsState()
+    val keepAlive by vm.keepAlive.collectAsState()
     val macros by vm.macros.collectAsState()
 
     val context = LocalContext.current
@@ -73,6 +85,11 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     var renamingMacro by remember { mutableStateOf<Macro?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateRepository.Info?>(null) }
+    var showLoopDialog by remember { mutableStateOf(false) }
+    var showMtuDialog by remember { mutableStateOf(false) }
+    var showUuidDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var editingMacro by remember { mutableStateOf<Macro?>(null) }
 
     fun checkUpdate() {
         if (checkingUpdate) return
@@ -115,6 +132,11 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         // 模块适配
         SectionCard(title = "蓝牙模块") {
             ClickableRow("模块类型", modulePreset.label) { showModuleDialog = true }
+            ClickableRow("BLE MTU", if (bleMtu == 0) "默认（20 字节分包）" else "$bleMtu 字节") { showMtuDialog = true }
+            ToggleRow("自定义 UUID", customUuidEnabled) {
+                vm.setCustomUuid(it, customServiceUuid, customWriteUuid, customNotifyUuid)
+            }
+            ClickableRow("服务 UUID", customServiceUuid.ifEmpty { "未设置" }) { showUuidDialog = true }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -122,8 +144,24 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         SectionCard(title = "通讯") {
             ClickableRow("换行符", newLine.label) { showNewLineDialog = true }
             ClickableRow("中文编码", encoding.label) { showEncodingDialog = true }
+            ClickableRow(
+                "循环发送",
+                "$loopIntervalMs ms · ${if (loopTimes == 0) "无限" else "${loopTimes} 次"}",
+            ) { showLoopDialog = true }
             ToggleRow("自动重连", autoReconnect) { vm.setAutoReconnect(it) }
             ToggleRow("十六进制显示", showHex) { vm.setShowHex(it) }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        SectionCard(title = "通用") {
+            ClickableRow(
+                "界面语言",
+                when (language) { "zh" -> "中文"; "en" -> "English"; else -> "跟随系统" },
+            ) { showLanguageDialog = true }
+            ToggleRow("后台保活通知", keepAlive) {
+                vm.setKeepAlive(it)
+                if (it) ConnectionService.start(context) else ConnectionService.stop(context)
+            }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -156,6 +194,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
                         Text("${m.steps.size} 步", color = Color(0xFF777777), fontSize = 11.sp)
                     }
                     IconButton(onClick = { renamingMacro = m }) { Icon(Icons.Outlined.Edit, null, tint = Color(0xFF888888)) }
+                    IconButton(onClick = { editingMacro = m }) { Icon(Icons.Filled.Menu, "编辑宏步骤", tint = Color(0xFF66B6FF)) }
                     IconButton(onClick = { vm.deleteMacro(m.id) }) { Icon(Icons.Outlined.Delete, null, tint = Color(0xFFE57373)) }
                 }
             }
@@ -208,6 +247,130 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
             confirmButton = { TextButton(onClick = { vm.renameMacro(m.id, name); renamingMacro = null }) { Text("确定", color = Color(0xFF3DDC84)) } },
             dismissButton = { TextButton(onClick = { renamingMacro = null }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+        )
+    }
+
+    if (showLanguageDialog) {
+        val options = listOf("system" to "跟随系统", "zh" to "中文", "en" to "English")
+        SingleChoiceDialog(
+            title = "界面语言（部分界面逐步适配）",
+            options = options.map { it.second },
+            selected = options.indexOfFirst { it.first == language }.coerceAtLeast(0),
+            onSelect = { vm.setLanguage(options[it].first); showLanguageDialog = false },
+            onDismiss = { showLanguageDialog = false },
+        )
+    }
+
+    if (showLoopDialog) {
+        var interval by remember(showLoopDialog) { mutableStateOf(loopIntervalMs.toString()) }
+        var times by remember(showLoopDialog) { mutableStateOf(loopTimes.toString()) }
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { showLoopDialog = false },
+            title = { Text("默认循环发送参数", color = Color.White) },
+            text = {
+                Column {
+                    OutlinedTextField(value = interval, onValueChange = { interval = it }, label = { Text("间隔（毫秒）") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = times, onValueChange = { times = it }, label = { Text("次数（0=无限）") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setLoopConfig(interval.toLongOrNull() ?: 1000L, times.toIntOrNull() ?: 0)
+                    showLoopDialog = false
+                }) { Text("确定", color = Color(0xFF3DDC84)) }
+            },
+            dismissButton = { TextButton(onClick = { showLoopDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+        )
+    }
+
+    if (showMtuDialog) {
+        var mtu by remember(showMtuDialog) { mutableStateOf(if (bleMtu == 0) "" else bleMtu.toString()) }
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { showMtuDialog = false },
+            title = { Text("BLE MTU（空 = 不协商）", color = Color.White) },
+            text = {
+                Column {
+                    Text("范围 23–512，协商成功后按 MTU-3 分包。", color = Color(0xFF888888), fontSize = 11.sp)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = mtu, onValueChange = { mtu = it }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setBleMtu(mtu.toIntOrNull() ?: 0)
+                    showMtuDialog = false
+                }) { Text("确定", color = Color(0xFF3DDC84)) }
+            },
+            dismissButton = { TextButton(onClick = { showMtuDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+        )
+    }
+
+    if (showUuidDialog) {
+        var svc by remember(showUuidDialog) { mutableStateOf(customServiceUuid) }
+        var wr by remember(showUuidDialog) { mutableStateOf(customWriteUuid) }
+        var nt by remember(showUuidDialog) { mutableStateOf(customNotifyUuid) }
+        var enabled by remember(showUuidDialog) { mutableStateOf(customUuidEnabled) }
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { showUuidDialog = false },
+            title = { Text("自定义 BLE UUID", color = Color.White) },
+            text = {
+                Column {
+                    ToggleRow("启用自定义 UUID", enabled) { enabled = it }
+                    OutlinedTextField(value = svc, onValueChange = { svc = it }, label = { Text("Service UUID") }, singleLine = true)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = wr, onValueChange = { wr = it }, label = { Text("Write UUID") }, singleLine = true)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = nt, onValueChange = { nt = it }, label = { Text("Notify UUID（可空）") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.setCustomUuid(enabled, svc, wr, nt); showUuidDialog = false }) { Text("确定", color = Color(0xFF3DDC84)) }
+            },
+            dismissButton = { TextButton(onClick = { showUuidDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+        )
+    }
+
+    editingMacro?.let { m ->
+        var drafts by remember(m.id) { mutableStateOf(m.steps.map { it.delayMs.toString() to it.data }) }
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { editingMacro = null },
+            title = { Text("编辑宏步骤：${m.name}", color = Color.White) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    drafts.forEachIndexed { index, step ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = step.first,
+                                onValueChange = { v -> drafts = drafts.toMutableList().also { it[index] = v to step.second } },
+                                label = { Text("延时 ms") },
+                                modifier = Modifier.weight(0.35f),
+                                singleLine = true,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            OutlinedTextField(
+                                value = step.second,
+                                onValueChange = { v -> drafts = drafts.toMutableList().also { it[index] = step.first to v } },
+                                label = { Text("指令") },
+                                modifier = Modifier.weight(0.65f),
+                                singleLine = true,
+                            )
+                        }
+                    }
+                    TextButton(onClick = { drafts = drafts + ("0" to "") }) { Text("+ 添加步骤", color = Color(0xFF3DDC84)) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.saveMacro(m.copy(steps = drafts.map { MacroStep(it.first.toLongOrNull() ?: 0L, it.second) }))
+                    editingMacro = null
+                }) { Text("保存", color = Color(0xFF3DDC84)) }
+            },
+            dismissButton = { TextButton(onClick = { editingMacro = null }) { Text("取消", color = Color(0xFFAAAAAA)) } },
         )
     }
     // 更新提示
