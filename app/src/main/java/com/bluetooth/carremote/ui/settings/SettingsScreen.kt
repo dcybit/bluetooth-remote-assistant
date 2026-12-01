@@ -1,5 +1,6 @@
 package com.bluetooth.carremote.ui.settings
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,33 +31,78 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bluetooth.carremote.BuildConfig
 import com.bluetooth.carremote.data.Macro
 import com.bluetooth.carremote.data.ModulePreset
 import com.bluetooth.carremote.data.NewLineMode
+import com.bluetooth.carremote.data.TextEncoding
+import com.bluetooth.carremote.data.UpdateRepository
 import com.bluetooth.carremote.ui.common.SectionCard
 import com.bluetooth.carremote.viewmodel.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(nav: androidx.navigation.NavController) {
     val vm: SettingsViewModel = viewModel()
     val modulePreset by vm.modulePreset.collectAsState()
     val newLine by vm.newLineMode.collectAsState()
+    val encoding by vm.textEncoding.collectAsState()
     val autoReconnect by vm.autoReconnect.collectAsState()
     val showHex by vm.showHex.collectAsState()
+    val autoUpdate by vm.autoUpdate.collectAsState()
     val macros by vm.macros.collectAsState()
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showModuleDialog by remember { mutableStateOf(false) }
     var showNewLineDialog by remember { mutableStateOf(false) }
+    var showEncodingDialog by remember { mutableStateOf(false) }
     var renamingMacro by remember { mutableStateOf<Macro?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<UpdateRepository.Info?>(null) }
+
+    fun checkUpdate() {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { UpdateRepository.latest() } }
+            checkingUpdate = false
+            result.onSuccess { info ->
+                if (info.sha == BuildConfig.GIT_COMMIT) {
+                    Toast.makeText(context, "已是最新版本", Toast.LENGTH_SHORT).show()
+                } else {
+                    updateInfo = info
+                }
+            }.onFailure {
+                Toast.makeText(context, "检查更新失败：${it.message ?: "网络错误"}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun downloadUpdate(info: UpdateRepository.Info) {
+        val url = info.apkUrl ?: return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { UpdateRepository.install(context, UpdateRepository.download(context, url)) }
+            }
+            if (result.isFailure) {
+                Toast.makeText(context, "下载失败：${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
@@ -75,8 +121,26 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         // 通讯
         SectionCard(title = "通讯") {
             ClickableRow("换行符", newLine.label) { showNewLineDialog = true }
+            ClickableRow("中文编码", encoding.label) { showEncodingDialog = true }
             ToggleRow("自动重连", autoReconnect) { vm.setAutoReconnect(it) }
             ToggleRow("十六进制显示", showHex) { vm.setShowHex(it) }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // 更新
+        SectionCard(title = "更新") {
+            ClickableRow("检查更新", if (checkingUpdate) "检查中…" else "GitHub 提交") { checkUpdate() }
+            ToggleRow("自动更新", autoUpdate) { vm.setAutoUpdate(it) }
+            Text(
+                "有新提交且最新 Release 含 APK 时，自动下载并提示安装。",
+                color = Color(0xFF666666), fontSize = 11.sp,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // 帮助
+        SectionCard(title = "帮助") {
+            ClickableRow("图标说明", "查看各页面图标含义") { nav.navigate("help") }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -97,7 +161,10 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("蓝牙遥控助手 v2.0 · 支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配", color = Color(0xFF444444), fontSize = 11.sp)
+        Text(
+            "蓝牙遥控助手 v${BuildConfig.VERSION_NAME} · 支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配",
+            color = Color(0xFF444444), fontSize = 11.sp,
+        )
         Spacer(Modifier.height(20.dp))
     }
 
@@ -121,6 +188,16 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             onDismiss = { showNewLineDialog = false },
         )
     }
+    // 中文编码
+    if (showEncodingDialog) {
+        SingleChoiceDialog(
+            title = "选择中文编码（收发需与模块一致）",
+            options = TextEncoding.entries.map { it.label },
+            selected = encoding.ordinal,
+            onSelect = { vm.setTextEncoding(TextEncoding.entries[it]); showEncodingDialog = false },
+            onDismiss = { showEncodingDialog = false },
+        )
+    }
     // 重命名宏
     renamingMacro?.let { m ->
         var name by remember { mutableStateOf(m.name) }
@@ -131,6 +208,36 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
             confirmButton = { TextButton(onClick = { vm.renameMacro(m.id, name); renamingMacro = null }) { Text("确定", color = Color(0xFF3DDC84)) } },
             dismissButton = { TextButton(onClick = { renamingMacro = null }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+        )
+    }
+    // 更新提示
+    updateInfo?.let { info ->
+        AlertDialog(
+            containerColor = Color(0xFF1C1C1C),
+            onDismissRequest = { updateInfo = null },
+            title = { Text("发现新版本", color = Color.White) },
+            text = {
+                Column {
+                    Text("提交 ${info.sha.take(7)} · ${info.date}", color = Color(0xFF888888), fontSize = 11.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(info.message, color = Color(0xFFDDDDDD), fontSize = 13.sp)
+                    if (info.apkUrl == null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("最新 Release 暂无 APK，可前往仓库查看。", color = Color(0xFFFFC107), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                if (info.apkUrl != null) {
+                    TextButton(onClick = { downloadUpdate(info); updateInfo = null }) { Text("下载安装", color = Color(0xFF3DDC84)) }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { UpdateRepository.openRepo(context); updateInfo = null }) { Text("仓库", color = Color(0xFFAAAAAA)) }
+                    TextButton(onClick = { updateInfo = null }) { Text("关闭", color = Color(0xFFAAAAAA)) }
+                }
+            },
         )
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,21 +64,14 @@ fun HomeScreen(nav: NavController) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("蓝牙遥控助手", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Row(Modifier.clickable { nav.navigate("devices") }, verticalAlignment = Alignment.CenterVertically) {
+                    ConnectionBadge(state, connectedName)
+                    Text(" ›", color = Color(0xFF666666), fontSize = 14.sp)
+                }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { nav.navigate("settings") }) {
                     Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
-                }
-            }
-        }
-        item {
-            SectionCard(title = "连接状态") {
-                Row(
-                    Modifier.fillMaxWidth().clickable { nav.navigate("devices") },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ConnectionBadge(state, connectedName)
-                    Spacer(Modifier.weight(1f))
-                    Text("管理 ›", color = Color(0xFF3DDC84), fontSize = 13.sp)
                 }
             }
         }

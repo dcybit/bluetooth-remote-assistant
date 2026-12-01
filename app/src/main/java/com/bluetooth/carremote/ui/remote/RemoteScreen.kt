@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -79,6 +80,9 @@ private val ACCENT = Color(0xFF3DDC84)
 private val CARD_BG = Color(0xFF161616)
 private val CARD_BG2 = Color(0xFF1E1E1E)
 
+/** 组件显示名称上限：组件最小 48dp × 48dp、字号 13~16sp，最多两行，8 个字符刚好不被截断 */
+private const val MAX_LABEL_LENGTH = 8
+
 @Composable
 fun RemoteScreen(nav: NavController) {
     val vm: RemoteViewModel = viewModel()
@@ -118,6 +122,11 @@ fun RemoteScreen(nav: NavController) {
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         AppUiState.immersive = false
         setSystemBars(activity, hidden = false)
+    }
+
+    val openSettings = {
+        exitAll()
+        nav.navigate("settings")
     }
 
     LaunchedEffect(page, active?.landscape, editing?.landscape) {
@@ -161,6 +170,7 @@ fun RemoteScreen(nav: NavController) {
                 },
                 onEdit = { p -> editing = p; page = RemotePage.EDITOR },
                 onLongPress = { p -> menuTarget = p },
+                onOpenSettings = openSettings,
             )
 
             RemotePage.CONTROL -> {
@@ -185,6 +195,7 @@ fun RemoteScreen(nav: NavController) {
                             } else vm.startRecording()
                         },
                         onCancelRecord = { vm.cancelRecording() },
+                        onOpenSettings = openSettings,
                     )
                 } else {
                     LaunchedEffect(Unit) { page = RemotePage.LIST }
@@ -205,6 +216,7 @@ fun RemoteScreen(nav: NavController) {
                             ProfileRepo.save(current)
                             page = if (activeId == current.id) RemotePage.CONTROL else RemotePage.LIST
                         },
+                        onOpenSettings = openSettings,
                     )
                 } else {
                     LaunchedEffect(Unit) { page = RemotePage.LIST }
@@ -317,6 +329,7 @@ private fun RemoteListPage(
     onCustom: (Boolean) -> Unit,
     onEdit: (RemoteProfile) -> Unit,
     onLongPress: (RemoteProfile) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
@@ -326,6 +339,10 @@ private fun RemoteListPage(
             Text("遥控器", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(12.dp))
             ConnectionBadge(state, connectedName)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
+            }
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -427,6 +444,7 @@ private fun ControlPage(
     onEdit: () -> Unit,
     onRecordToggle: () -> Unit,
     onCancelRecord: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -448,6 +466,9 @@ private fun ControlPage(
             Spacer(Modifier.width(6.dp))
             IconButton(onClick = onEdit) {
                 Icon(Icons.Filled.Edit, "编辑布局", tint = Color(0xFF888888), modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
             }
         }
         toast?.let {
@@ -475,6 +496,7 @@ private fun EditorPage(
     onChange: (RemoteProfile) -> Unit,
     onExit: () -> Unit,
     onSave: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var drawer by remember { mutableStateOf(false) }
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -523,7 +545,14 @@ private fun EditorPage(
                 Text(profile.name + " · 自定义", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("组件可拖拽移动，轻触组件可配置", color = Color(0xFF666666), fontSize = 11.sp)
             }
+            // 组件菜单放进工具栏，避免悬浮按钮遮挡画布左上角、拦截该区域组件的拖动
+            IconButton(onClick = { drawer = !drawer }) {
+                Icon(Icons.Filled.Menu, "组件菜单", tint = Color(0xFFAAAAAA))
+            }
             DarkButton("保存", onClick = onSave)
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ControlCanvas(
@@ -538,14 +567,6 @@ private fun EditorPage(
                 },
                 onMoveComponent = { id, x, y -> moveComponent(id, x, y) },
             )
-            if (!drawer) {
-                IconButton(
-                    onClick = { drawer = true },
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                ) {
-                    Icon(Icons.Filled.Menu, "组件菜单", tint = Color(0xFFAAAAAA))
-                }
-            }
             if (drawer) {
                 Row(Modifier.fillMaxSize()) {
                     Column(
@@ -652,7 +673,13 @@ private fun EditorPage(
             macros = macros,
             onDismiss = { configTarget = null },
             onSave = { updated ->
-                onChange(profile.copy(components = profile.components.map { if (it.id == updated.id) updated else it }))
+                // 位置以当前 profile 为准：配置框里的快照可能落后于拖动后的最新坐标，
+                // 直接整体替换会把组件弹回拖动前的位置
+                onChange(profile.copy(components = profile.components.map {
+                    if (it.id == updated.id) {
+                        updated.copy(x = it.x, y = it.y, label = updated.label.take(MAX_LABEL_LENGTH))
+                    } else it
+                }))
                 configTarget = null
             },
             onDelete = {
@@ -689,8 +716,10 @@ private fun ComponentConfigDialog(
                 // ── 组件规格说明 ──
                 ComponentSpecCard(c.kind)
 
-                OutlinedTextField(value = label, onValueChange = { label = it },
-                    label = { Text("显示名称", color = Color(0xFFAAAAAA)) }, singleLine = true)
+                OutlinedTextField(value = label, onValueChange = { label = it.take(MAX_LABEL_LENGTH) },
+                    label = { Text("显示名称", color = Color(0xFFAAAAAA)) },
+                    supportingText = { Text("${label.length}/$MAX_LABEL_LENGTH 个字符（过长会超出组件显示范围）", color = Color(0xFF777777), fontSize = 11.sp) },
+                    singleLine = true)
 
                 if (c.kind == ControlKind.MACRO) {
                     // 宏组件

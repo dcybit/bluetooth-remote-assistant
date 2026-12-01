@@ -166,7 +166,7 @@ object DebugConsole {
             if (!ok) appendSystem("发送失败：设备未连接")
         } else {
             val suffix = SettingsRepo.newLineMode.value.suffix
-            val payload = (text + suffix).toByteArray(Charsets.UTF_8)
+            val payload = (text + suffix).toByteArray(SettingsRepo.textEncoding.value.charset)
             val ok = BluetoothManager.send(text)
             addEntry(DebugDir.TX, text, payload, failed = !ok)
         }
@@ -307,7 +307,7 @@ object DebugConsole {
     }
 
     private fun emitRx(data: ByteArray) {
-        val text = String(data, Charsets.UTF_8).trimEnd('\r')
+        val text = String(data, SettingsRepo.textEncoding.value.charset).trimEnd('\r')
         addEntry(DebugDir.RX, text, data)
     }
 

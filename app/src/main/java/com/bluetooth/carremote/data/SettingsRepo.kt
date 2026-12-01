@@ -22,6 +22,9 @@ object SettingsRepo {
     private val _newLineMode = MutableStateFlow(NewLineMode.LF)
     val newLineMode: StateFlow<NewLineMode> = _newLineMode
 
+    private val _textEncoding = MutableStateFlow(TextEncoding.UTF8)
+    val textEncoding: StateFlow<TextEncoding> = _textEncoding
+
     private val _dpad1 = MutableStateFlow(DpadConfig(up = "F", down = "B", left = "L", right = "R", center = "S"))
     val dpad1: StateFlow<DpadConfig> = _dpad1
 
@@ -37,6 +40,14 @@ object SettingsRepo {
     private val _autoReconnect = MutableStateFlow(true)
     val autoReconnect: StateFlow<Boolean> = _autoReconnect
 
+    /** GitHub 有新提交时自动下载并安装更新 */
+    private val _autoUpdate = MutableStateFlow(false)
+    val autoUpdate: StateFlow<Boolean> = _autoUpdate
+
+    /** 已提示过自动更新的提交，避免重复安装 */
+    private val _seenUpdateSha = MutableStateFlow("")
+    val seenUpdateSha: StateFlow<String> = _seenUpdateSha
+
     /** 调试页快捷指令，可自定义增删 */
     private val _debugQuickCommands = MutableStateFlow(defaultQuickCommands)
     val debugQuickCommands: StateFlow<List<String>> = _debugQuickCommands
@@ -49,8 +60,11 @@ object SettingsRepo {
         prefs = context.applicationContext.getSharedPreferences("carremote_settings", Context.MODE_PRIVATE)
         _modulePreset.value = runCatching { ModulePreset.valueOf(prefs.getString("modulePreset", "AUTO")!!) }.getOrDefault(ModulePreset.AUTO)
         _newLineMode.value = runCatching { NewLineMode.valueOf(prefs.getString("newLineMode", "LF")!!) }.getOrDefault(NewLineMode.LF)
+        _textEncoding.value = runCatching { TextEncoding.valueOf(prefs.getString("textEncoding", "UTF8")!!) }.getOrDefault(TextEncoding.UTF8)
         _showHex.value = prefs.getBoolean("showHex", false)
         _autoReconnect.value = prefs.getBoolean("autoReconnect", true)
+        _autoUpdate.value = prefs.getBoolean("autoUpdate", false)
+        _seenUpdateSha.value = prefs.getString("seenUpdateSha", "") ?: ""
         _dpad1.value = parseDpad(prefs.getString("dpad1", null)) ?: DpadConfig(up = "F", down = "B", left = "L", right = "R", center = "S")
         _dpad2.value = parseDpad(prefs.getString("dpad2", null)) ?: DpadConfig(up = "f", down = "b", left = "l", right = "r", center = "s")
         _extraButtons.value = parseExtras(prefs.getString("extras", null))
@@ -60,8 +74,11 @@ object SettingsRepo {
 
     fun setModulePreset(v: ModulePreset) = put("modulePreset", v.name) { _modulePreset.value = v }
     fun setNewLineMode(v: NewLineMode) = put("newLineMode", v.name) { _newLineMode.value = v }
+    fun setTextEncoding(v: TextEncoding) = put("textEncoding", v.name) { _textEncoding.value = v }
     fun setShowHex(v: Boolean) = putBool("showHex", v) { _showHex.value = v }
     fun setAutoReconnect(v: Boolean) = putBool("autoReconnect", v) { _autoReconnect.value = v }
+    fun setAutoUpdate(v: Boolean) = putBool("autoUpdate", v) { _autoUpdate.value = v }
+    fun setSeenUpdateSha(v: String) = put("seenUpdateSha", v) { _seenUpdateSha.value = v }
     fun setDpad1(v: DpadConfig) = put("dpad1", dpadToJson(v).toString()) { _dpad1.value = v }
     fun setDpad2(v: DpadConfig) = put("dpad2", dpadToJson(v).toString()) { _dpad2.value = v }
     fun setExtraButtons(v: List<ExtraButton>) = put("extras", extrasToJson(v).toString()) { _extraButtons.value = v }

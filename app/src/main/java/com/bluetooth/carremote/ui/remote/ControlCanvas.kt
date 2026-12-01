@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bluetooth.carremote.data.ControlComponent
@@ -129,6 +130,9 @@ private fun EditablePlacedComponent(
 ) {
     val density = LocalDensity.current
     val latestMove by rememberUpdatedState(onMoved)
+    // pointerInput 协程不随重组重启，需持有最新 onTap，否则轻触会回调第一次组合时的旧 c
+    // （旧 c 里的 label/位置过期 → 配置框回填旧名称、保存后位置跳回起点）
+    val latestTap by rememberUpdatedState(onTap)
     // pointerInput 协程不随重组重启，需持有最新 c，才能在拖动开始时取到当前真实位置
     val currentC by rememberUpdatedState(c)
     // 拖动基准(起点相对坐标) + 累计位移(dp)。必须放在 remember 的可变 holder 中：
@@ -162,7 +166,7 @@ private fun EditablePlacedComponent(
                     },
                 )
             }
-            .pointerInput(c.id, selected) { detectTapGestures { onTap() } },
+            .pointerInput(c.id, selected) { detectTapGestures { latestTap() } },
     ) {
         StaticPreview(c, selected)
     }
@@ -203,15 +207,15 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
             ControlKind.SPRING_H -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = false, fromZero = false, markerPos = 0f)
             ControlKind.SPRING_V -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = true, fromZero = false, markerPos = 0f)
             ControlKind.MACRO -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(c.label.ifEmpty { "宏" }, color = Color(0xFFE0D0FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(c.label.ifEmpty { "宏" }, color = Color(0xFFE0D0FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
             }
             ControlKind.BUTTON -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(c.label.ifEmpty { "按钮" }, color = FG, fontSize = if (c.size >= 80) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(c.label.ifEmpty { "按钮" }, color = FG, fontSize = if (c.size >= 80) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
             }
             ControlKind.TOGGLE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(c.label.ifEmpty { "开关" }, color = Color(0xFFCCCCCC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(c.label.ifEmpty { "开关" }, color = Color(0xFFCCCCCC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("关", color = DIM, fontSize = 11.sp)
             }
         }
@@ -313,7 +317,8 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(c.label.ifEmpty { "按钮" }, color = FG,
                 fontSize = if (c.size >= 80) 16.sp else 13.sp,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
         }
     }
@@ -336,7 +341,8 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(c.label.ifEmpty { "开关" }, color = if (on) ACCENT else Color(0xFFCCCCCC),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(if (on) "开" else "关", color = if (on) ACCENT else DIM, fontSize = 11.sp)
         }
     }
@@ -567,7 +573,8 @@ private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Uni
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(c.label.ifEmpty { "宏" }, color = Color(0xFFE0D0FF),
                 fontSize = if (c.size >= 80) 15.sp else 13.sp,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
         }
     }

@@ -1,5 +1,8 @@
 package com.bluetooth.carremote.data
 
+import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
+
 /** 蓝牙设备传输类型 */
 enum class TransportType { CLASSIC, BLE, UNKNOWN }
 
@@ -33,6 +36,12 @@ enum class NewLineMode(val label: String, val suffix: String) {
     LF("\\n", "\n"),
     CR("\\r", "\r"),
     CRLF("\\r\\n", "\r\n"),
+}
+
+/** 串口文本编码：影响中文收发，发送和接收使用同一种编码 */
+enum class TextEncoding(val label: String, val charset: Charset) {
+    UTF8("UTF-8", StandardCharsets.UTF_8),
+    GBK("GBK（中文）", Charset.forName("GBK")),
 }
 
 /** 单步宏操作 */

@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.bluetooth.carremote.ui.debug.DebugScreen
 import com.bluetooth.carremote.ui.devices.DevicesScreen
+import com.bluetooth.carremote.ui.help.HelpScreen
 import com.bluetooth.carremote.ui.home.HomeScreen
 import com.bluetooth.carremote.ui.remote.RemoteScreen
 import com.bluetooth.carremote.ui.settings.SettingsScreen
@@ -80,6 +81,7 @@ fun AppNav() {
             composable("devices") { DevicesScreen(nav) }
             composable("debug") { DebugScreen(nav) }
             composable("settings") { SettingsScreen(nav) }
+            composable("help") { HelpScreen(nav) }
         }
     }
 }

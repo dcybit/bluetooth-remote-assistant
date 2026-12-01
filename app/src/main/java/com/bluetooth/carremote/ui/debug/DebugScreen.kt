@@ -26,12 +26,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,6 +40,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.VerticalAlignBottom
@@ -85,6 +84,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.bluetooth.carremote.data.ConnectionState
 import com.bluetooth.carremote.data.NewLineMode
+import com.bluetooth.carremote.ui.common.ConnectionBadge
 import com.bluetooth.carremote.viewmodel.DebugConsole
 import com.bluetooth.carremote.viewmodel.DebugDir
 import com.bluetooth.carremote.viewmodel.DebugEntry
@@ -160,7 +160,12 @@ fun DebugScreen(nav: NavController) {
             .consumeWindowInsets(WindowInsets.navigationBars)
             .imePadding(),
     ) {
-        HeaderRow(state = state, name = connectedName, onOpenDevices = { nav.navigate("devices") })
+        HeaderRow(
+            state = state,
+            name = connectedName,
+            onOpenDevices = { nav.navigate("devices") },
+            onOpenSettings = { nav.navigate("settings") },
+        )
 
         ConsoleCard(
             visible = visible,
@@ -232,38 +237,25 @@ fun DebugScreen(nav: NavController) {
 }
 
 @Composable
-private fun HeaderRow(state: ConnectionState, name: String, onOpenDevices: () -> Unit) {
-    val (dot, label) = when (state) {
-        ConnectionState.CONNECTED -> Accent to name.ifBlank { "已连接" }
-        ConnectionState.CONNECTING -> Color(0xFFFFC107) to "连接中…"
-        ConnectionState.FAILED -> Color(0xFFE57373) to "连接失败"
-        ConnectionState.DISCONNECTED -> Color(0xFF7A7A7A) to "未连接"
-    }
+private fun HeaderRow(
+    state: ConnectionState,
+    name: String,
+    onOpenDevices: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("串口调试", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(10.dp))
+        Row(Modifier.clickable(onClick = onOpenDevices), verticalAlignment = Alignment.CenterVertically) {
+            ConnectionBadge(state, name)
+            Text(" ›", color = Color(0xFF666666), fontSize = 14.sp)
+        }
         Spacer(Modifier.weight(1f))
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFF141414))
-                .clickable(onClick = onOpenDevices)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                label,
-                color = dot,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 130.dp),
-            )
-            Text(" ›", color = Color(0xFF555555), fontSize = 12.sp)
+        IconButton(onClick = onOpenSettings) {
+            Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
         }
     }
 }

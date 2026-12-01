@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// 更新检查以编译时的 git commit 为基准：GitHub 主分支出现新提交即认为有更新
+val gitCommit = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "HEAD")
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("unknown")
+
 android {
     namespace = "com.bluetooth.carremote"
     compileSdk = 36
@@ -12,8 +19,9 @@ android {
         applicationId = "com.bluetooth.carremote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.0"
+        versionCode = 7
+        versionName = "2.1"
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     }
 
     buildTypes {

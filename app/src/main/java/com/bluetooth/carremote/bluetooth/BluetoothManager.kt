@@ -384,7 +384,7 @@ object BluetoothManager : TransportCallback {
 
     override fun onData(data: ByteArray) {
         _rawData.tryEmit(data)
-        val text = String(data, Charsets.UTF_8)
+        val text = String(data, SettingsRepo.textEncoding.value.charset)
         _rawReceived.tryEmit(text)
         lineBuffer.append(text)
         while (true) {
@@ -407,7 +407,7 @@ object BluetoothManager : TransportCallback {
     fun send(text: String): Boolean {
         if (!isConnected()) { log("未连接，发送失败"); return false }
         val suffix = SettingsRepo.newLineMode.value.suffix
-        val data = (text + suffix).toByteArray(Charsets.UTF_8)
+        val data = (text + suffix).toByteArray(SettingsRepo.textEncoding.value.charset)
         val ok = currentTransport?.write(data) == true
         if (!ok) log("发送失败")
         return ok
