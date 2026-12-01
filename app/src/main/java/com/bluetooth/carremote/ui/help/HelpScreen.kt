@@ -118,11 +118,6 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem("红点", "宏录制中，旁边数字为已录制步数", Icons.Filled.FiberManualRecord))
             HelpRow(HelpItem("三横线", "打开组件列表菜单", Icons.Filled.Menu))
             HelpRow(HelpItem("垃圾桶", "删除组件", Icons.Filled.Delete))
-            HelpRow(HelpItem("▶", "宏按钮：点击执行绑定宏"))
-            HelpRow(HelpItem("关 / 开", "开关组件当前状态"))
-            HelpRow(HelpItem("双圆点", "摇杆组件：外圈为活动范围，绿点为当前位置"))
-            HelpRow(HelpItem("横/竖轨道", "拖动条（0→100）或回中摇杆（-100↔100），回中摇杆松手自动归零"))
-            HelpRow(HelpItem("绿色描边", "编辑模式下当前选中的组件"))
         }
         Spacer(Modifier.height(10.dp))
 

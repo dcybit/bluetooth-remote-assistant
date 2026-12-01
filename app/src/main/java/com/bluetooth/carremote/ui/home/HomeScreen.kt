@@ -78,7 +78,7 @@ fun HomeScreen(nav: NavController) {
         item {
             SectionCard(title = "功能") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureRow(Icons.Filled.SportsEsports, "遥控器", "摇杆 / 按键双模式，可配置指令，支持宏录制") {
+                    FeatureRow(Icons.Filled.SportsEsports, "遥控器", "8 类自定义控件，可配置指令与宏录制") {
                         nav.navigate("remote")
                     }
                     FeatureRow(Icons.Filled.Terminal, "串口调试", "AT 指令收发，日志查看，快捷命令") {

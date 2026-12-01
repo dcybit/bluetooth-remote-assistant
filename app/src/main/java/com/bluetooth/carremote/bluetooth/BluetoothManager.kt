@@ -22,12 +22,18 @@ import com.bluetooth.carremote.data.ConnectionState
 import com.bluetooth.carremote.data.ModulePreset
 import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.data.TransportType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** 蓝牙统一管理器：经典 SPP + BLE，自动适配多模块 */
 object BluetoothManager : TransportCallback {
@@ -66,6 +72,11 @@ object BluetoothManager : TransportCallback {
     private var triedFallback = false
     private var forceTransport: TransportType = TransportType.UNKNOWN
     private val lineBuffer = StringBuilder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var reconnectJob: Job? = null
+    private var reconnectAddress: String? = null
+    private var reconnectAttempt = 0
 
     private val deviceMap = LinkedHashMap<String, BleDeviceInfo>()
 
@@ -264,19 +275,25 @@ object BluetoothManager : TransportCallback {
 
     // ---------------- 连接 ----------------
     fun connect(device: BleDeviceInfo) {
-        disconnect()
+        cancelReconnect()
+        reconnectAddress = device.address
+        reconnectAttempt = 0
+        startConnect(device)
+    }
+
+    /** 真正发起连接：自动重连复用此方法，保留退避次数与目标地址 */
+    private fun startConnect(device: BleDeviceInfo) {
+        disconnectTransport()
         pendingAddress = device.address
         pendingName = device.name
         triedFallback = false
         forceTransport = TransportType.UNKNOWN
         _connectedName.value = device.name
-        val type = decideTransport(device)
-        when (type) {
+        when (decideTransport(device)) {
             TransportType.BLE -> connectBle(device.address)
             TransportType.CLASSIC -> connectClassic(device.address)
-            TransportType.UNKNOWN -> {
+            else -> {
                 // 自动：先 BLE，失败回退经典
-                forceTransport = TransportType.UNKNOWN
                 connectBle(device.address)
             }
         }
@@ -299,7 +316,35 @@ object BluetoothManager : TransportCallback {
             return
         }
         val name = runCatching { a.getRemoteDevice(addr).name }.getOrNull().orEmpty().ifBlank { addr }
-        connect(BleDeviceInfo(name = name, address = addr, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
+        cancelReconnect()
+        reconnectAddress = addr
+        reconnectAttempt = 0
+        startConnect(BleDeviceInfo(name = name, address = addr, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
+    }
+
+    private fun cancelReconnect() {
+        reconnectJob?.cancel()
+        reconnectJob = null
+    }
+
+    /** 开关打开时按 2/4/8… 秒退避重连，最长 30 秒；手动断开或切换设备会取消 */
+    private fun scheduleReconnect() {
+        val address = reconnectAddress ?: return
+        if (!SettingsRepo.autoReconnect.value) return
+        if (reconnectJob?.isActive == true) return
+        val attempt = reconnectAttempt++
+        val delayMs = minOf(2000L * (1L shl minOf(attempt, 4)), 30_000L)
+        log("连接断开，${delayMs / 1000} 秒后自动重连…")
+        reconnectJob = scope.launch {
+            delay(delayMs)
+            if (!SettingsRepo.autoReconnect.value || reconnectAddress != address) return@launch
+            val name = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    adapter?.getRemoteDevice(address)?.name
+                } else null
+            }.getOrNull().orEmpty().ifBlank { address }
+            startConnect(BleDeviceInfo(name = name, address = address, transport = TransportType.UNKNOWN, rssi = 0, bonded = false))
+        }
     }
 
     private fun decideTransport(device: BleDeviceInfo): TransportType {
@@ -323,7 +368,15 @@ object BluetoothManager : TransportCallback {
         currentTransport?.connect(address)
     }
 
+    /** 用户主动断开：取消自动重连并清除目标设备 */
     fun disconnect() {
+        cancelReconnect()
+        reconnectAddress = null
+        reconnectAttempt = 0
+        disconnectTransport()
+    }
+
+    private fun disconnectTransport() {
         stopScan()
         currentTransport?.disconnect()
         currentTransport?.close()
@@ -335,7 +388,6 @@ object BluetoothManager : TransportCallback {
     }
 
     fun release() {
-        stopScan()
         disconnect()
     }
 
@@ -346,6 +398,8 @@ object BluetoothManager : TransportCallback {
         when (state) {
             ConnectionState.CONNECTED -> {
                 triedFallback = false
+                cancelReconnect()
+                reconnectAttempt = 0
                 // 记录实际成功的方式，供下次连接直接复用
                 val used = when (currentTransport) {
                     is BleTransport -> TransportType.BLE
@@ -374,9 +428,13 @@ object BluetoothManager : TransportCallback {
                     return
                 }
                 _connectedName.value = ""
+                scheduleReconnect()
             }
             ConnectionState.DISCONNECTED -> {
-                if (!triedFallback) _connectedName.value = ""
+                if (!triedFallback) {
+                    _connectedName.value = ""
+                    scheduleReconnect()
+                }
             }
             else -> {}
         }

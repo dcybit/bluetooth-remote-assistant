@@ -236,6 +236,12 @@ fun DebugScreen(nav: NavController) {
     }
 }
 
+private fun formatBytes(value: Long): String = when {
+    value < 1024L -> "${value}B"
+    value < 1024L * 1024L -> "${value / 1024L}KB"
+    else -> "${value / (1024L * 1024L)}MB"
+}
+
 @Composable
 private fun HeaderRow(
     state: ConnectionState,
@@ -293,7 +299,7 @@ private fun ConsoleCard(
                 Text("收发日志", color = Color(0xFF9AA0A6), fontSize = 12.sp)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "TX ${stats.txCount} · RX ${stats.rxCount}",
+                    "TX ${stats.txCount}/${formatBytes(stats.txBytes)} · RX ${stats.rxCount}/${formatBytes(stats.rxBytes)}",
                     color = Color(0xFF5A5A5A),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
