@@ -81,8 +81,8 @@ private val ACCENT = Color(0xFF3DDC84)
 private val CARD_BG = Color(0xFF161616)
 private val CARD_BG2 = Color(0xFF1E1E1E)
 
-/** 组件显示名称上限：组件最小 48dp × 48dp、字号 13~16sp，最多两行，8 个字符刚好不被截断 */
-private const val MAX_LABEL_LENGTH = 8
+/** 组件显示名称上限：总有效字符 16，按奇偶均分两行显示，每行最多 8 字符 */
+private const val MAX_LABEL_LENGTH = 16
 
 @Composable
 fun RemoteScreen(nav: NavController) {
@@ -728,7 +728,7 @@ private fun ComponentConfigDialog(
 
                 OutlinedTextField(value = label, onValueChange = { label = it.take(MAX_LABEL_LENGTH) },
                     label = { Text("显示名称", color = Color(0xFFAAAAAA)) },
-                    supportingText = { Text("${label.length}/$MAX_LABEL_LENGTH 个字符（过长会超出组件显示范围）", color = Color(0xFF777777), fontSize = 11.sp) },
+                    supportingText = { Text("${label.length}/$MAX_LABEL_LENGTH 个字符（除空格外按奇偶均分两行，每行最多 8 个）", color = Color(0xFF777777), fontSize = 11.sp) },
                     singleLine = true)
 
                 if (c.kind == ControlKind.MACRO) {

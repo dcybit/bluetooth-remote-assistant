@@ -43,6 +43,28 @@ private val TRACK_BG = Color(0xFF2A2A2A)
 private val TRACK_FILL = Color(0xFF3DDC84)
 private val SPRING_CENTER = Color(0xFF555555)
 
+/** 每个组件显示行最多 8 个字符，最多两行，总有效字符上限 16 */
+private const val LABEL_MAX_PER_LINE = 8
+private const val LABEL_MAX_TOTAL = 16
+
+/**
+ * 把组件 label 拆成两行显示：
+ * 先剥去空白字符得到有效文本；有效字符数为偶数时上下均分，为奇数时上行比下行多 1；
+ * 每行最多 8 字符，总有效字符上限 16（超出截断）。
+ */
+private fun splitLabel(label: String): Pair<String, String> {
+    val s = label.filter { !it.isWhitespace() }
+    if (s.isEmpty()) return "" to ""
+    val limited = if (s.length > LABEL_MAX_TOTAL) s.substring(0, LABEL_MAX_TOTAL) else s
+    val n = limited.length
+    val up = (n + 1) / 2       // ceil(n/2)：偶数 n 时 = n/2，奇数 n 时 = (n+1)/2
+    val down = n - up          // floor(n/2)：偶数 n 时 = n/2，奇数 n 时 = (n-1)/2
+    val upLine = limited.substring(0, up.coerceAtMost(LABEL_MAX_PER_LINE))
+    val downLine = if (down > 0) limited.substring(up, (up + down).coerceAtMost(up + LABEL_MAX_PER_LINE)) else ""
+    return upLine to downLine
+}
+
+
 /* ============================================================
  *               画布骨架（摆放 + 编辑/控制分流）
  * ============================================================ */
@@ -207,15 +229,34 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
             ControlKind.SPRING_H -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = false, fromZero = false, markerPos = 0f)
             ControlKind.SPRING_V -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = true, fromZero = false, markerPos = 0f)
             ControlKind.MACRO -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(c.label.ifEmpty { "宏" }, color = Color(0xFFE0D0FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val (up, down) = splitLabel(c.label)
+                val labelColor = Color(0xFFE0D0FF)
+                if (up.isEmpty()) Text("宏", color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                else {
+                    Text(up, color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                }
                 Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
             }
             ControlKind.BUTTON -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(c.label.ifEmpty { "按钮" }, color = FG, fontSize = if (c.size >= 80) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val (up, down) = splitLabel(c.label)
+                val labelColor = FG
+                val labelSize = if (c.size >= 80) 16.sp else 13.sp
+                if (up.isEmpty()) Text("按钮", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                else {
+                    Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                }
                 if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
             }
             ControlKind.TOGGLE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(c.label.ifEmpty { "开关" }, color = Color(0xFFCCCCCC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val (up, down) = splitLabel(c.label)
+                val labelColor = Color(0xFFCCCCCC)
+                if (up.isEmpty()) Text("开关", color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                else {
+                    Text(up, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                }
                 Text("关", color = DIM, fontSize = 11.sp)
             }
         }
@@ -315,10 +356,13 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(c.label.ifEmpty { "按钮" }, color = FG,
-                fontSize = if (c.size >= 80) 16.sp else 13.sp,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val (up, down) = splitLabel(c.label)
+            val labelSize = if (c.size >= 80) 16.sp else 13.sp
+            if (up.isEmpty()) Text("按钮", color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            else {
+                Text(up, color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                if (down.isNotEmpty()) Text(down, color = FG, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
             if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = 9.sp)
         }
     }
@@ -340,9 +384,13 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(c.label.ifEmpty { "开关" }, color = if (on) ACCENT else Color(0xFFCCCCCC),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val (up, down) = splitLabel(c.label)
+            val labelColor = if (on) ACCENT else Color(0xFFCCCCCC)
+            if (up.isEmpty()) Text("开关", color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            else {
+                Text(up, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
             Text(if (on) "开" else "关", color = if (on) ACCENT else DIM, fontSize = 11.sp)
         }
     }
@@ -571,10 +619,14 @@ private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Uni
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(c.label.ifEmpty { "宏" }, color = Color(0xFFE0D0FF),
-                fontSize = if (c.size >= 80) 15.sp else 13.sp,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val (up, down) = splitLabel(c.label)
+            val labelColor = Color(0xFFE0D0FF)
+            val labelSize = if (c.size >= 80) 15.sp else 13.sp
+            if (up.isEmpty()) Text("宏", color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            else {
+                Text(up, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                if (down.isNotEmpty()) Text(down, color = labelColor, fontSize = labelSize, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
             Text("▶", color = Color(0xFFBB88FF), fontSize = 14.sp)
         }
     }
