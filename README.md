@@ -64,7 +64,7 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/dcybit/bluetooth-car-remote/releases) 下载最新 APK 安装。
+前往 [Releases](https://github.com/dcybit/bluetooth-remote-assistant/releases) 下载最新 APK 安装。
 
 首次使用需授予「附近的设备」（Android 12+）或「位置信息」（Android 11 及以下）权限，并开启手机蓝牙。
 

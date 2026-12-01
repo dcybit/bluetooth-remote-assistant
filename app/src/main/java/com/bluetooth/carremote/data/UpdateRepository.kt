@@ -23,7 +23,7 @@ import java.net.URL
 /** GitHub 更新：是否有新提交由主分支最新 commit 与编译时写入的 commit 对比决定 */
 object UpdateRepository {
     private const val OWNER = "dcybit"
-    private const val REPO = "bluetooth-car-remote"
+    private const val REPO = "bluetooth-remote-assistant"
     const val REPO_URL = "https://github.com/$OWNER/$REPO"
 
     data class Info(
