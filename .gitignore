@@ -1,4 +1,4 @@
-# Gradle
+# Gradle / Java
 .gradle/
 build/
 !gradle/wrapper/gradle-wrapper.jar
@@ -6,8 +6,9 @@ build/
 # Kotlin
 .kotlin/
 
-# Android Studio / IntelliJ
+# Android Studio / IntelliJ / VS Code
 .idea/
+.vscode/
 *.iml
 captures/
 .externalNativeBuild/
@@ -26,15 +27,25 @@ local.properties
 *.jks
 *.keystore
 
+# Python 临时
+__pycache__/
+*.pyc
+*.pyo
+
 # 系统
 .DS_Store
 Thumbs.db
 
-# tools/ 目录下的调试临时文件
+# tools/ 目录下的调试临时文件（仅保留工具脚本）
 tools/*.xml
 tools/*.png
 tools/*.log
 tools/*.txt
 tools/*.bin
-tools/__pycache__/
+tools/*.dat
+
+# 根目录日志
 *.log
+
+# 根目录测试/调试临时
+build_info.log
