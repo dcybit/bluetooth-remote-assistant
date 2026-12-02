@@ -40,6 +40,7 @@ import com.bluetooth.carremote.data.ControlComponent
 import com.bluetooth.carremote.data.ControlKind
 import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.SettingsRepo
+import com.bluetooth.carremote.gamepad.GamepadManager
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -141,6 +142,7 @@ fun ControlCanvas(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val w = maxWidth.value
         val h = maxHeight.value
+        val gamepadInput by GamepadManager.activeInput.collectAsState()
 
         // 空白处点击（编辑模式用于新建组件）
         Box(
@@ -182,6 +184,9 @@ fun ControlCanvas(
                     )
                 } else {
                     ControlItemRuntime(c = c, onSend = onSend, onRunMacro = onRunMacro)
+                    if (c.id in gamepadInput.pressedComponents) {
+                        GamepadHighlightOverlay(c)
+                    }
                 }
             }
         }
@@ -263,7 +268,7 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
     val language by SettingsRepo.language.collectAsState()
     val contentBg = when (c.kind) {
         ControlKind.SLIDER_H, ControlKind.SLIDER_V -> Color(0xFF1A1A1A)
-        ControlKind.SPRING_H, ControlKind.SPRING_V -> Color(0xFF1A1A1A)
+        ControlKind.SPRING_H, ControlKind.SPRING_V, ControlKind.TRIGGER_PAIR -> Color(0xFF1A1A1A)
         ControlKind.JOYSTICK -> Color(0xFF1F2A24)
         ControlKind.MACRO -> Color(0xFF2A1F3A)
         else -> Color(0xFF222222)
@@ -298,6 +303,9 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
                 LabelLines(c.label, L10n.text("cmp_toggle", language), Color(0xFFCCCCCC), c.size)
                 Text(L10n.text("cmp_off", language), color = DIM, fontSize = markSize(c.size, 0.75f))
             }
+            ControlKind.TRIGGER_PAIR -> SliderTrackPreview(
+                Modifier.fillMaxSize(), vertical = false, fromZero = false, markerPos = 0f,
+            )
         }
 
         if (selected) {
@@ -356,6 +364,17 @@ private fun shapeFor(kind: ControlKind) = RoundedCornerShape(
     }.dp
 )
 
+/** 手柄驱动的组件高亮覆盖层 */
+@Composable
+private fun GamepadHighlightOverlay(c: ControlComponent) {
+    Box(
+        Modifier
+            .size(c.size.dp)
+            .clip(shapeFor(c.kind))
+            .background(Color(0x333DDC84)),
+    )
+}
+
 /* ============================================================
  *               控制模式：完整交互
  * ============================================================ */
@@ -371,6 +390,7 @@ private fun ControlItemRuntime(c: ControlComponent, onSend: (String) -> Unit, on
         ControlKind.SPRING_H -> RuntimeSpring(c, vertical = false, onSend)
         ControlKind.SPRING_V -> RuntimeSpring(c, vertical = true, onSend)
         ControlKind.MACRO -> RuntimeMacroButton(c, onRunMacro)
+        ControlKind.TRIGGER_PAIR -> RuntimeSpring(c, vertical = false, onSend)
     }
 }
 
@@ -472,6 +492,16 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
     val knobPx = radiusPx * 0.34f
     val maxR = (radiusPx - knobPx).coerceAtLeast(1f)
     val deadPx = with(density) { c.deadzone.dp.toPx() }
+
+    // 手柄驱动的把手位置（外部输入，与触摸共用同一 knob 状态）
+    val gamepadInput by GamepadManager.activeInput.collectAsState()
+    val gamepadValue = gamepadInput.joystickValues[c.id]
+    LaunchedEffect(gamepadValue) {
+        if (gamepadValue != null) {
+            val (ex, ey) = gamepadValue
+            knob = Offset(ex / 100f * maxR, -ey / 100f * maxR)
+        }
+    }
 
     /** 圆内原样返回，圆外按"圆心→手指"方向投影到边界 */
     fun clampToMaxR(v: Offset): Offset {

@@ -126,7 +126,8 @@ object L10n {
         "cmp_button" to "按钮", "cmp_toggle" to "开关", "cmp_joystick" to "摇杆（360°）",
         "cmp_slider_h" to "拖动条（横向，递增 0→100）", "cmp_slider_v" to "拖动条（竖向，递增 0→100）",
         "cmp_spring_h" to "横向回中摇杆（-100 ↔ 100）", "cmp_spring_v" to "竖向回中摇杆（-100 ↔ 100）",
-        "cmp_macro" to "宏按钮", "cmp_on" to "开", "cmp_off" to "关", "cmp_config" to "配置",
+        "cmp_macro" to "宏按钮", "cmp_trigger_pair" to "扳机合成轴（-100 ↔ 100）",
+        "cmp_on" to "开", "cmp_off" to "关", "cmp_config" to "配置",
         "cmp_bind_macro" to "绑定宏（点击下方宏即执行其录制的所有步骤）",
         "cmp_no_macro" to "暂无宏，请先在遥控页录制。", "cmp_unbind" to "取消绑定",
         "cmp_label" to "显示名称", "cmp_cmd_template" to "指令模板",
@@ -228,6 +229,22 @@ object L10n {
         "cfg_size" to "组件尺寸（= 触摸触发区域 = 视觉显示大小）：%d dp",
         "cfg_label_hint" to "%d/%d 个字符（除空格外 ≤8 个显示一行；9~16 个按奇偶均分两行，每行最多 8 个）",
 
+        // 手柄输入配置
+        "gp_title" to "手柄输入配置",
+        "gp_no_device" to "未检测到蓝牙手柄，请在系统蓝牙设置中配对并连接",
+        "gp_device" to "当前手柄：%s",
+        "gp_learning" to "请操作手柄…",
+        "gp_bind_button" to "绑定按键",
+        "gp_bind_axis" to "绑定轴",
+        "gp_axis_left_x" to "左摇杆 X", "gp_axis_left_y" to "左摇杆 Y",
+        "gp_axis_right_x" to "右摇杆 X", "gp_axis_right_y" to "右摇杆 Y",
+        "gp_axis_l_trigger" to "左扳机", "gp_axis_r_trigger" to "右扳机",
+        "gp_axis_hat_x" to "方向键 X", "gp_axis_hat_y" to "方向键 Y",
+        "gp_role_trigger" to "按下触发", "gp_role_toggle" to "按下切换",
+        "gp_role_on" to "开", "gp_role_off" to "关", "gp_role_macro" to "触发宏",
+        "gp_role_x" to "X 轴", "gp_role_y" to "Y 轴", "gp_role_value" to "数值",
+        "gp_role_positive" to "正向", "gp_role_negative" to "反向",
+
         // 组件规格说明
         "spec_button_t" to "按钮", "spec_button_b" to "按下立即发送一次指令。模板 {cmd}。",
         "spec_toggle_t" to "开关", "spec_toggle_b" to "点击切换开/关状态。开 → 发送 {cmd}；关 → 发送 {cmdLong}。",
@@ -237,11 +254,13 @@ object L10n {
         "spec_springh_t" to "横向回中摇杆（对称 -100 ↔ 100）", "spec_springh_b" to "在组件范围内左右拖动。\n· 中心 = 0；向右拉 → +100；向左拉 → -100\n· 松手自动发送 0（回中）\n· 指令模板示例：L,{v}",
         "spec_springv_t" to "竖向回中摇杆（对称 -100 ↔ 100）", "spec_springv_b" to "在组件范围内上下拖动。\n· 中心 = 0；向上拉 → +100；向下拉 → -100\n· 松手自动发送 0（回中）",
         "spec_macro_t" to "宏按钮", "spec_macro_b" to "点击即执行绑定宏。宏由遥控页的\"宏录制\"按钮录制生成，\n录制时所有发出的指令被依次记录为宏步骤。",
+        "spec_triggerpair_t" to "扳机合成轴（-100 ↔ 100）", "spec_triggerpair_b" to "专为蓝牙手柄设计：绑定左/右扳机两个轴，合成单一输出。\n· 左扳机（正）→ +100，右扳机（反）→ -100\n· 同时按则为差值\n· 指令模板示例：T,{v}",
 
         // 指令提示
         "hint_button" to "直接写要发送的字符串", "hint_joystick" to "可用 {x} {y} 占位（-100~100），默认 \"J,{x},{y}\"",
         "hint_slider" to "可用 {v} 占位（0~100），默认 \"S,{v}\"",
         "hint_spring" to "可用 {v} 占位（-100~100），默认 \"P,{v}\"",
+        "hint_triggerpair" to "可用 {v} 占位（-100~100），默认 \"T,{v}\"",
 
         // 遥控 Toast
         "toast_not_connected" to "未连接蓝牙设备", "toast_macro_missing" to "宏不存在",
@@ -378,7 +397,8 @@ object L10n {
         "cmp_button" to "Button", "cmp_toggle" to "Toggle", "cmp_joystick" to "Joystick (360°)",
         "cmp_slider_h" to "Slider (horizontal, 0→100)", "cmp_slider_v" to "Slider (vertical, 0→100)",
         "cmp_spring_h" to "Spring (horizontal, -100 ↔ 100)", "cmp_spring_v" to "Spring (vertical, -100 ↔ 100)",
-        "cmp_macro" to "Macro button", "cmp_on" to "On", "cmp_off" to "Off", "cmp_config" to "Configuration",
+        "cmp_macro" to "Macro button", "cmp_trigger_pair" to "Trigger pair (-100 ↔ 100)",
+        "cmp_on" to "On", "cmp_off" to "Off", "cmp_config" to "Configuration",
         "cmp_bind_macro" to "Bind a macro (tap to run all recorded steps)",
         "cmp_no_macro" to "No macros yet. Record one on the Remote page first.", "cmp_unbind" to "Unbind",
         "cmp_label" to "Display name", "cmp_cmd_template" to "Command template",
@@ -480,6 +500,22 @@ object L10n {
         "cfg_size" to "Component size (= touch area = visual size): %d dp",
         "cfg_label_hint" to "%d/%d characters (≤8 shows one line; 9-16 splits into two lines of ≤8 each)",
 
+        // Gamepad input config
+        "gp_title" to "Gamepad input",
+        "gp_no_device" to "No gamepad detected. Pair one in system Bluetooth settings",
+        "gp_device" to "Gamepad: %s",
+        "gp_learning" to "Operate the gamepad…",
+        "gp_bind_button" to "Bind button",
+        "gp_bind_axis" to "Bind axis",
+        "gp_axis_left_x" to "Left stick X", "gp_axis_left_y" to "Left stick Y",
+        "gp_axis_right_x" to "Right stick X", "gp_axis_right_y" to "Right stick Y",
+        "gp_axis_l_trigger" to "Left trigger", "gp_axis_r_trigger" to "Right trigger",
+        "gp_axis_hat_x" to "D-pad X", "gp_axis_hat_y" to "D-pad Y",
+        "gp_role_trigger" to "Press", "gp_role_toggle" to "Toggle",
+        "gp_role_on" to "On", "gp_role_off" to "Off", "gp_role_macro" to "Macro",
+        "gp_role_x" to "X axis", "gp_role_y" to "Y axis", "gp_role_value" to "Value",
+        "gp_role_positive" to "Positive", "gp_role_negative" to "Negative",
+
         // Component spec cards
         "spec_button_t" to "Button", "spec_button_b" to "Press once to send a command. Template {cmd}.",
         "spec_toggle_t" to "Toggle", "spec_toggle_b" to "Tap to switch on/off. On → sends {cmd}; off → sends {cmdLong}.",
@@ -489,11 +525,13 @@ object L10n {
         "spec_springh_t" to "Spring (horizontal, -100 ↔ 100)", "spec_springh_b" to "Drag left/right.\n· Center = 0; right → +100; left → -100\n· Releases back to 0 (centered)\n· Template example: L,{v}",
         "spec_springv_t" to "Spring (vertical, -100 ↔ 100)", "spec_springv_b" to "Drag up/down.\n· Center = 0; up → +100; down → -100\n· Releases back to 0 (centered)",
         "spec_macro_t" to "Macro button", "spec_macro_b" to "Tap to run the bound macro. Macros are recorded via the Record button on the Remote page;\nall sent commands are recorded as macro steps.",
+        "spec_triggerpair_t" to "Trigger pair (-100 ↔ 100)", "spec_triggerpair_b" to "Designed for gamepads: bind both triggers into a single output.\n· Left trigger (positive) → +100, right trigger (negative) → -100\n· Pressing both yields the difference\n· Template example: T,{v}",
 
         // Command hints
         "hint_button" to "The string to send", "hint_joystick" to "{x} {y} placeholders (-100~100), default \"J,{x},{y}\"",
         "hint_slider" to "{v} placeholder (0~100), default \"S,{v}\"",
         "hint_spring" to "{v} placeholder (-100~100), default \"P,{v}\"",
+        "hint_triggerpair" to "{v} placeholder (-100~100), default \"T,{v}\"",
 
         // Remote toasts
         "toast_not_connected" to "Not connected to Bluetooth", "toast_macro_missing" to "Macro not found",
@@ -532,6 +570,7 @@ object L10n {
         ControlKind.SPRING_H -> text("cmp_spring_h", language)
         ControlKind.SPRING_V -> text("cmp_spring_v", language)
         ControlKind.MACRO -> text("cmp_macro", language)
+        ControlKind.TRIGGER_PAIR -> text("cmp_trigger_pair", language)
     }
 
     fun modulePresetLabel(preset: ModulePreset, language: String): String {
@@ -554,5 +593,34 @@ object L10n {
             TextEncoding.UTF8 -> "UTF-8"
             TextEncoding.GBK -> "GBK (Chinese)"
         }
+    }
+
+    // ---------------- 手柄输入标签翻译 ----------------
+
+    fun gamepadAxisLabel(axis: GamepadAxis, language: String): String = when (axis) {
+        GamepadAxis.LEFT_X -> text("gp_axis_left_x", language)
+        GamepadAxis.LEFT_Y -> text("gp_axis_left_y", language)
+        GamepadAxis.RIGHT_X -> text("gp_axis_right_x", language)
+        GamepadAxis.RIGHT_Y -> text("gp_axis_right_y", language)
+        GamepadAxis.L_TRIGGER -> text("gp_axis_l_trigger", language)
+        GamepadAxis.R_TRIGGER -> text("gp_axis_r_trigger", language)
+        GamepadAxis.HAT_X -> text("gp_axis_hat_x", language)
+        GamepadAxis.HAT_Y -> text("gp_axis_hat_y", language)
+    }
+
+    fun buttonRoleLabel(role: ButtonRole, language: String): String = when (role) {
+        ButtonRole.TRIGGER -> text("gp_role_trigger", language)
+        ButtonRole.TOGGLE -> text("gp_role_toggle", language)
+        ButtonRole.ON -> text("gp_role_on", language)
+        ButtonRole.OFF -> text("gp_role_off", language)
+        ButtonRole.MACRO -> text("gp_role_macro", language)
+    }
+
+    fun axisRoleLabel(role: AxisRole, language: String): String = when (role) {
+        AxisRole.X -> text("gp_role_x", language)
+        AxisRole.Y -> text("gp_role_y", language)
+        AxisRole.VALUE -> text("gp_role_value", language)
+        AxisRole.POSITIVE -> text("gp_role_positive", language)
+        AxisRole.NEGATIVE -> text("gp_role_negative", language)
     }
 }

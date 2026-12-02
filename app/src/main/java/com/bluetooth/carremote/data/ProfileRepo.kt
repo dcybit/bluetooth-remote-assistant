@@ -130,6 +130,22 @@ object ProfileRepo {
                             put("deadzone", c.deadzone)
                             put("rateMs", c.rateMs)
                             put("fixed", c.fixed)
+                            put("gamepadButtons", JSONArray().apply {
+                                c.gamepadButtons.forEach { b ->
+                                    put(JSONObject().apply {
+                                        put("b", b.button.name)
+                                        put("r", b.role.name)
+                                    })
+                                }
+                            })
+                            put("gamepadAxes", JSONArray().apply {
+                                c.gamepadAxes.forEach { a ->
+                                    put(JSONObject().apply {
+                                        put("a", a.axis.name)
+                                        put("r", a.role.name)
+                                    })
+                                }
+                            })
                             put("x", c.x.toDouble())
                             put("y", c.y.toDouble())
                             put("size", c.size)
@@ -167,9 +183,31 @@ object ProfileRepo {
                         deadzone = c.optInt("deadzone", 8),
                         rateMs = c.optLong("rateMs", 60L),
                         fixed = c.optBoolean("fixed", false),
+                        gamepadButtons = parseButtonBindings(c.optJSONArray("gamepadButtons")),
+                        gamepadAxes = parseAxisBindings(c.optJSONArray("gamepadAxes")),
                     )
                 },
             )
+        }
+    }
+
+    private fun parseButtonBindings(arr: JSONArray?): List<GamepadButtonBinding> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val button = runCatching { GamepadButton.valueOf(o.optString("b")) }.getOrNull() ?: return@mapNotNull null
+            val role = runCatching { ButtonRole.valueOf(o.optString("r")) }.getOrDefault(ButtonRole.TRIGGER)
+            GamepadButtonBinding(button, role)
+        }
+    }
+
+    private fun parseAxisBindings(arr: JSONArray?): List<GamepadAxisBinding> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val axis = runCatching { GamepadAxis.valueOf(o.optString("a")) }.getOrNull() ?: return@mapNotNull null
+            val role = runCatching { AxisRole.valueOf(o.optString("r")) }.getOrDefault(AxisRole.VALUE)
+            GamepadAxisBinding(axis, role)
         }
     }
 }

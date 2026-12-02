@@ -68,13 +68,20 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.bluetooth.carremote.data.AxisRole
+import com.bluetooth.carremote.data.ButtonRole
 import com.bluetooth.carremote.data.ControlComponent
 import com.bluetooth.carremote.data.ControlKind
+import com.bluetooth.carremote.data.GamepadAxis
+import com.bluetooth.carremote.data.GamepadAxisBinding
+import com.bluetooth.carremote.data.GamepadButton
+import com.bluetooth.carremote.data.GamepadButtonBinding
 import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.MacroRepo
 import com.bluetooth.carremote.data.ProfileRepo
 import com.bluetooth.carremote.data.RemoteProfile
 import com.bluetooth.carremote.data.SettingsRepo
+import com.bluetooth.carremote.gamepad.GamepadManager
 import com.bluetooth.carremote.ui.AppUiState
 import com.bluetooth.carremote.ui.common.ConnectionBadge
 import com.bluetooth.carremote.ui.common.DarkButton
@@ -611,6 +618,12 @@ private fun ControlPage(
     onCancelRecord: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    // 进入控制页时挂载手柄映射，退出时卸载
+    DisposableEffect(profile.id) {
+        GamepadManager.attach(profile, onSend, onRunMacro)
+        onDispose { GamepadManager.detach() }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
@@ -692,6 +705,7 @@ private fun EditorPage(
                 ControlKind.SLIDER_H, ControlKind.SLIDER_V -> "V,{v}"
                 ControlKind.SPRING_H, ControlKind.SPRING_V -> "S,{v}"
                 ControlKind.MACRO -> ""
+                ControlKind.TRIGGER_PAIR -> "T,{v}"
             },
             x = x, y = y,
             size = if (kind == ControlKind.JOYSTICK) 140 else if (kind == ControlKind.MACRO) 100 else 84,
@@ -888,6 +902,8 @@ private fun ComponentConfigDialog(
     var deadzone by remember { mutableStateOf(c.deadzone.toFloat()) }
     var rateMs by remember { mutableStateOf(c.rateMs.toFloat()) }
     var fixed by remember { mutableStateOf(c.fixed) }
+    var gamepadButtons by remember { mutableStateOf(c.gamepadButtons) }
+    var gamepadAxes by remember { mutableStateOf(c.gamepadAxes) }
     val language by SettingsRepo.language.collectAsState()
 
     AlertDialog(
@@ -947,6 +963,15 @@ private fun ComponentConfigDialog(
                     }
                 }
 
+                // ── 手柄输入配置 ──
+                GamepadBindingSection(
+                    kind = c.kind,
+                    buttons = gamepadButtons,
+                    axes = gamepadAxes,
+                    onChangeButtons = { gamepadButtons = it },
+                    onChangeAxes = { gamepadAxes = it },
+                )
+
                 // 摇杆死区 + 固定模式（仅 360° 摇杆）
                 if (c.kind == ControlKind.JOYSTICK) {
                     Text(String.format(L10n.text("cfg_deadzone", language), deadzone.toInt()),
@@ -994,6 +1019,8 @@ private fun ComponentConfigDialog(
                         deadzone = deadzone.toInt().coerceIn(0, 60),
                         rateMs = rateMs.toLong().coerceIn(10L, 1000L),
                         fixed = fixed,
+                        gamepadButtons = gamepadButtons,
+                        gamepadAxes = gamepadAxes,
                     )
                 )
             }) { Text(L10n.text("btn_save", language), color = ACCENT) }
@@ -1005,6 +1032,95 @@ private fun ComponentConfigDialog(
             }
         },
     )
+}
+
+/** 不同组件类型支持的手柄按键绑定角色 */
+private fun buttonRolesFor(kind: ControlKind): List<ButtonRole> = when (kind) {
+    ControlKind.BUTTON -> listOf(ButtonRole.TRIGGER)
+    ControlKind.TOGGLE -> listOf(ButtonRole.TOGGLE, ButtonRole.ON, ButtonRole.OFF)
+    ControlKind.MACRO -> listOf(ButtonRole.MACRO)
+    else -> emptyList()
+}
+
+/** 不同组件类型支持的手柄轴绑定角色 */
+private fun axisRolesFor(kind: ControlKind): List<AxisRole> = when (kind) {
+    ControlKind.JOYSTICK -> listOf(AxisRole.X, AxisRole.Y)
+    ControlKind.SLIDER_H, ControlKind.SLIDER_V -> listOf(AxisRole.VALUE)
+    ControlKind.SPRING_H, ControlKind.SPRING_V -> listOf(AxisRole.VALUE)
+    ControlKind.TRIGGER_PAIR -> listOf(AxisRole.POSITIVE, AxisRole.NEGATIVE)
+    else -> emptyList()
+}
+
+/** 手柄输入配置区块：展示绑定、提供学习入口 */
+@Composable
+private fun GamepadBindingSection(
+    kind: ControlKind,
+    buttons: List<GamepadButtonBinding>,
+    axes: List<GamepadAxisBinding>,
+    onChangeButtons: (List<GamepadButtonBinding>) -> Unit,
+    onChangeAxes: (List<GamepadAxisBinding>) -> Unit,
+) {
+    val language by SettingsRepo.language.collectAsState()
+    val connected by GamepadManager.connected.collectAsState()
+    val deviceName by GamepadManager.deviceName.collectAsState()
+    var learning by remember { mutableStateOf<String?>(null) }
+
+    val buttonRoles = buttonRolesFor(kind)
+    val axisRoles = axisRolesFor(kind)
+    if (buttonRoles.isEmpty() && axisRoles.isEmpty()) return
+
+    DisposableEffect(Unit) {
+        onDispose { GamepadManager.cancelLearn() }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider(color = Color(0xFF262626))
+        Text(L10n.text("gp_title", language), color = Color(0xFFAAAAAA), fontSize = 12.sp)
+        if (!connected) {
+            Text(L10n.text("gp_no_device", language), color = Color(0xFF666666), fontSize = 11.sp)
+        } else {
+            Text(String.format(L10n.text("gp_device", language), deviceName), color = Color(0xFF777777), fontSize = 11.sp)
+        }
+
+        buttons.forEach { b ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${b.button.label} · ${L10n.buttonRoleLabel(b.role, language)}", color = Color(0xFFDDDDDD), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onChangeButtons(buttons - b) }, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Filled.Delete, "删除", tint = Color(0xFFE57373), modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        axes.forEach { a ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${L10n.gamepadAxisLabel(a.axis, language)} · ${L10n.axisRoleLabel(a.role, language)}", color = Color(0xFFDDDDDD), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onChangeAxes(axes - a) }, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Filled.Delete, "删除", tint = Color(0xFFE57373), modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        if (learning != null) {
+            Text(L10n.text("gp_learning", language), color = ACCENT, fontSize = 12.sp)
+        }
+        buttonRoles.forEach { role ->
+            TextButton(onClick = {
+                learning = L10n.buttonRoleLabel(role, language)
+                GamepadManager.startLearn(GamepadManager.LearnTarget.Button) { result ->
+                    learning = null
+                    if (result is GamepadButton) onChangeButtons(buttons + GamepadButtonBinding(result, role))
+                }
+            }) { Text("+ ${L10n.text("gp_bind_button", language)}（${L10n.buttonRoleLabel(role, language)}）", color = ACCENT, fontSize = 13.sp) }
+        }
+        axisRoles.forEach { role ->
+            TextButton(onClick = {
+                learning = L10n.axisRoleLabel(role, language)
+                GamepadManager.startLearn(GamepadManager.LearnTarget.Axis) { result ->
+                    learning = null
+                    if (result is GamepadAxis) onChangeAxes(axes + GamepadAxisBinding(result, role))
+                }
+            }) { Text("+ ${L10n.text("gp_bind_axis", language)}（${L10n.axisRoleLabel(role, language)}）", color = ACCENT, fontSize = 13.sp) }
+        }
+    }
 }
 
 /** 每种组件的"操作 ↔ 发送信息"关系说明卡片 */
@@ -1020,6 +1136,7 @@ private fun ComponentSpecCard(kind: ControlKind) {
         ControlKind.SPRING_H -> L10n.text("spec_springh_t", language) to L10n.text("spec_springh_b", language)
         ControlKind.SPRING_V -> L10n.text("spec_springv_t", language) to L10n.text("spec_springv_b", language)
         ControlKind.MACRO -> L10n.text("spec_macro_t", language) to L10n.text("spec_macro_b", language)
+        ControlKind.TRIGGER_PAIR -> L10n.text("spec_triggerpair_t", language) to L10n.text("spec_triggerpair_b", language)
     }
 
     Box(
@@ -1039,6 +1156,7 @@ private fun cmdHintFor(kind: ControlKind, language: String): String = when (kind
     ControlKind.JOYSTICK -> L10n.text("hint_joystick", language)
     ControlKind.SLIDER_H, ControlKind.SLIDER_V -> L10n.text("hint_slider", language)
     ControlKind.SPRING_H, ControlKind.SPRING_V -> L10n.text("hint_spring", language)
+    ControlKind.TRIGGER_PAIR -> L10n.text("hint_triggerpair", language)
     else -> L10n.text("hint_button", language)
 }
 

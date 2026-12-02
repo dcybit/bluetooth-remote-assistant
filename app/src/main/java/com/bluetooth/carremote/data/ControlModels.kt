@@ -10,6 +10,8 @@ enum class ControlKind(val label: String) {
     SPRING_H("横向回中摇杆（-100 ↔ 100）"),
     SPRING_V("竖向回中摇杆（-100 ↔ 100）"),
     MACRO("宏按钮"),
+    /** 双扳机合成轴：L2/R2 合成 -100 ~ 100（专为蓝牙手柄映射设计） */
+    TRIGGER_PAIR("扳机合成轴（-100 ↔ 100）"),
 }
 
 /**
@@ -41,6 +43,10 @@ data class ControlComponent(
     val rateMs: Long = 60L,
     /** 固定摇杆：true 时手指首次触摸不再瞬移到手指位置，而是以中心为拖动起点（仅 JOYSTICK） */
     val fixed: Boolean = false,
+    /** 手柄按键绑定（蓝牙手柄映射） */
+    val gamepadButtons: List<GamepadButtonBinding> = emptyList(),
+    /** 手柄轴绑定（蓝牙手柄映射） */
+    val gamepadAxes: List<GamepadAxisBinding> = emptyList(),
 )
 
 /** 一套遥控配置（对应 control.md 中的"用户配置"） */
