@@ -44,15 +44,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bluetooth.carremote.BuildConfig
+import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.Macro
 import com.bluetooth.carremote.data.MacroStep
 import com.bluetooth.carremote.data.ModulePreset
 import com.bluetooth.carremote.data.NewLineMode
+import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.data.TextEncoding
 import com.bluetooth.carremote.data.UpdateRepository
 import com.bluetooth.carremote.service.ConnectionService
 import com.bluetooth.carremote.ui.common.SectionCard
 import com.bluetooth.carremote.viewmodel.SettingsViewModel
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,16 +98,19 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         if (checkingUpdate) return
         checkingUpdate = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { UpdateRepository.latest() } }
-            checkingUpdate = false
-            result.onSuccess { info ->
+            try {
+                val info = withContext(Dispatchers.IO) { UpdateRepository.latest() }
                 if (info.sha == BuildConfig.GIT_COMMIT) {
-                    Toast.makeText(context, "已是最新版本", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, L10n.text("set_latest", language), Toast.LENGTH_SHORT).show()
                 } else {
                     updateInfo = info
                 }
-            }.onFailure {
-                Toast.makeText(context, "检查更新失败：${it.message ?: "网络错误"}", Toast.LENGTH_LONG).show()
+            } catch (e: IOException) {
+                Toast.makeText(context, L10n.text("set_network_error", language), Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, L10n.text("set_check_fail", language) + (e.message ?: ""), Toast.LENGTH_LONG).show()
+            } finally {
+                checkingUpdate = false
             }
         }
     }
@@ -116,7 +122,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
                 runCatching { UpdateRepository.install(context, UpdateRepository.download(context, url)) }
             }
             if (result.isFailure) {
-                Toast.makeText(context, "下载失败：${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, L10n.text("set_download_fail", language) + (result.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -126,39 +132,39 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     ) {
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.ArrowBack, null, tint = Color(0xFFCCCCCC)) }
-            Text("设置", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(L10n.text("title_settings", language), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
 
         // 模块适配
-        SectionCard(title = "蓝牙模块") {
-            ClickableRow("模块类型", modulePreset.label) { showModuleDialog = true }
-            ClickableRow("BLE MTU", if (bleMtu == 0) "默认（20 字节分包）" else "$bleMtu 字节") { showMtuDialog = true }
-            ToggleRow("自定义 UUID", customUuidEnabled) {
+        SectionCard(title = L10n.text("set_bt_module", language)) {
+            ClickableRow(L10n.text("set_module_type", language), L10n.modulePresetLabel(modulePreset, language)) { showModuleDialog = true }
+            ClickableRow(L10n.text("set_mtu", language), if (bleMtu == 0) L10n.text("set_mtu_default", language) else "$bleMtu ${L10n.text("unit_bytes", language)}") { showMtuDialog = true }
+            ToggleRow(L10n.text("set_custom_uuid", language), customUuidEnabled) {
                 vm.setCustomUuid(it, customServiceUuid, customWriteUuid, customNotifyUuid)
             }
-            ClickableRow("服务 UUID", customServiceUuid.ifEmpty { "未设置" }) { showUuidDialog = true }
+            ClickableRow(L10n.text("set_service_uuid", language), customServiceUuid.ifEmpty { L10n.text("set_not_set", language) }) { showUuidDialog = true }
         }
         Spacer(Modifier.height(10.dp))
 
         // 通讯
-        SectionCard(title = "通讯") {
-            ClickableRow("换行符", newLine.label) { showNewLineDialog = true }
-            ClickableRow("中文编码", encoding.label) { showEncodingDialog = true }
+        SectionCard(title = L10n.text("set_comm", language)) {
+            ClickableRow(L10n.text("set_newline", language), newLine.label) { showNewLineDialog = true }
+            ClickableRow(L10n.text("set_encoding", language), L10n.encodingLabel(encoding, language)) { showEncodingDialog = true }
             ClickableRow(
-                "循环发送",
-                "$loopIntervalMs ms · ${if (loopTimes == 0) "无限" else "${loopTimes} 次"}",
+                L10n.text("set_loop", language),
+                "$loopIntervalMs ms · ${if (loopTimes == 0) L10n.text("set_unlimited", language) else "$loopTimes ${L10n.text("unit_times", language)}"}",
             ) { showLoopDialog = true }
-            ToggleRow("自动重连", autoReconnect) { vm.setAutoReconnect(it) }
-            ToggleRow("十六进制显示", showHex) { vm.setShowHex(it) }
+            ToggleRow(L10n.text("set_auto_reconnect", language), autoReconnect) { vm.setAutoReconnect(it) }
+            ToggleRow(L10n.text("set_hex_display", language), showHex) { vm.setShowHex(it) }
         }
         Spacer(Modifier.height(10.dp))
 
-        SectionCard(title = "通用") {
+        SectionCard(title = L10n.text("set_general", language)) {
             ClickableRow(
-                "界面语言",
-                when (language) { "zh" -> "中文"; "en" -> "English"; else -> "跟随系统" },
+                L10n.text("set_language", language),
+                when (language) { "zh" -> "中文"; "en" -> "English"; else -> L10n.text("set_follow_system", language) },
             ) { showLanguageDialog = true }
-            ToggleRow("后台保活通知", keepAlive) {
+            ToggleRow(L10n.text("set_keepalive", language), keepAlive) {
                 vm.setKeepAlive(it)
                 if (it) ConnectionService.start(context) else ConnectionService.stop(context)
             }
@@ -166,42 +172,42 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         Spacer(Modifier.height(10.dp))
 
         // 更新
-        SectionCard(title = "更新") {
-            ClickableRow("检查更新", if (checkingUpdate) "检查中…" else "GitHub 提交") { checkUpdate() }
-            ToggleRow("自动更新", autoUpdate) { vm.setAutoUpdate(it) }
+        SectionCard(title = L10n.text("set_update", language)) {
+            ClickableRow(L10n.text("set_check_update", language), if (checkingUpdate) L10n.text("set_checking", language) else "GitHub") { checkUpdate() }
+            ToggleRow(L10n.text("set_auto_update", language), autoUpdate) { vm.setAutoUpdate(it) }
             Text(
-                "有新提交且最新 Release 含 APK 时，自动下载并提示安装。",
+                L10n.text("set_auto_update_hint", language),
                 color = Color(0xFF666666), fontSize = 11.sp,
             )
         }
         Spacer(Modifier.height(10.dp))
 
         // 帮助
-        SectionCard(title = "帮助") {
-            ClickableRow("图标说明", "查看各页面图标含义") { nav.navigate("help") }
+        SectionCard(title = L10n.text("set_help", language)) {
+            ClickableRow(L10n.text("set_icons", language), "") { nav.navigate("help") }
         }
         Spacer(Modifier.height(10.dp))
 
         // 宏管理
-        SectionCard(title = "录制的宏（在遥控器画布中作为宏按钮使用）") {
+        SectionCard(title = L10n.text("set_macros_title", language)) {
             if (macros.isEmpty()) {
-                Text("暂无宏，在遥控页使用“宏录制”生成后会自动作为宏按钮添加到当前配置。", color = Color(0xFF666666), fontSize = 12.sp)
+                Text(L10n.text("set_no_macro", language), color = Color(0xFF666666), fontSize = 12.sp)
             }
             macros.forEach { m ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(m.name, color = Color(0xFFE0E0E0), fontSize = 13.sp)
-                        Text("${m.steps.size} 步", color = Color(0xFF777777), fontSize = 11.sp)
+                        Text("${m.steps.size}${L10n.text("remote_steps", language)}", color = Color(0xFF777777), fontSize = 11.sp)
                     }
                     IconButton(onClick = { renamingMacro = m }) { Icon(Icons.Outlined.Edit, null, tint = Color(0xFF888888)) }
-                    IconButton(onClick = { editingMacro = m }) { Icon(Icons.Filled.Menu, "编辑宏步骤", tint = Color(0xFF66B6FF)) }
+                    IconButton(onClick = { editingMacro = m }) { Icon(Icons.Filled.Menu, L10n.text("cd_edit_steps", language), tint = Color(0xFF66B6FF)) }
                     IconButton(onClick = { vm.deleteMacro(m.id) }) { Icon(Icons.Outlined.Delete, null, tint = Color(0xFFE57373)) }
                 }
             }
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            "蓝牙遥控助手 v${BuildConfig.VERSION_NAME} · 支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配",
+            "${L10n.text("title_home", language)} v${BuildConfig.VERSION_NAME} · ${L10n.text("set_about", language)}",
             color = Color(0xFF444444), fontSize = 11.sp,
         )
         Spacer(Modifier.height(20.dp))
@@ -210,8 +216,8 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     // 模块选择
     if (showModuleDialog) {
         SingleChoiceDialog(
-            title = "选择模块类型",
-            options = ModulePreset.entries.map { it.label },
+            title = L10n.text("set_choose_module", language),
+            options = ModulePreset.entries.map { L10n.modulePresetLabel(it, language) },
             selected = modulePreset.ordinal,
             onSelect = { vm.setModulePreset(ModulePreset.entries[it]); showModuleDialog = false },
             onDismiss = { showModuleDialog = false },
@@ -220,7 +226,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     // 换行符
     if (showNewLineDialog) {
         SingleChoiceDialog(
-            title = "选择换行符",
+            title = L10n.text("set_choose_newline", language),
             options = NewLineMode.entries.map { it.label },
             selected = newLine.ordinal,
             onSelect = { vm.setNewLineMode(NewLineMode.entries[it]); showNewLineDialog = false },
@@ -230,8 +236,8 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     // 中文编码
     if (showEncodingDialog) {
         SingleChoiceDialog(
-            title = "选择中文编码（收发需与模块一致）",
-            options = TextEncoding.entries.map { it.label },
+            title = L10n.text("set_choose_encoding", language),
+            options = TextEncoding.entries.map { L10n.encodingLabel(it, language) },
             selected = encoding.ordinal,
             onSelect = { vm.setTextEncoding(TextEncoding.entries[it]); showEncodingDialog = false },
             onDismiss = { showEncodingDialog = false },
@@ -243,17 +249,17 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { renamingMacro = null },
-            title = { Text("重命名宏", color = Color.White) },
+            title = { Text(L10n.text("set_rename_macro", language), color = Color.White) },
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { vm.renameMacro(m.id, name); renamingMacro = null }) { Text("确定", color = Color(0xFF3DDC84)) } },
-            dismissButton = { TextButton(onClick = { renamingMacro = null }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            confirmButton = { TextButton(onClick = { vm.renameMacro(m.id, name); renamingMacro = null }) { Text(L10n.text("btn_ok", language), color = Color(0xFF3DDC84)) } },
+            dismissButton = { TextButton(onClick = { renamingMacro = null }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
     }
 
     if (showLanguageDialog) {
-        val options = listOf("system" to "跟随系统", "zh" to "中文", "en" to "English")
+        val options = listOf("system" to L10n.text("set_follow_system", language), "zh" to "中文", "en" to "English")
         SingleChoiceDialog(
-            title = "界面语言（部分界面逐步适配）",
+            title = L10n.text("set_language_title", language),
             options = options.map { it.second },
             selected = options.indexOfFirst { it.first == language }.coerceAtLeast(0),
             onSelect = { vm.setLanguage(options[it].first); showLanguageDialog = false },
@@ -267,21 +273,21 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showLoopDialog = false },
-            title = { Text("默认循环发送参数", color = Color.White) },
+            title = { Text(L10n.text("set_loop_defaults", language), color = Color.White) },
             text = {
                 Column {
-                    OutlinedTextField(value = interval, onValueChange = { interval = it }, label = { Text("间隔（毫秒）") }, singleLine = true)
+                    OutlinedTextField(value = interval, onValueChange = { interval = it }, label = { Text(L10n.text("debug_interval_ms", language)) }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = times, onValueChange = { times = it }, label = { Text("次数（0=无限）") }, singleLine = true)
+                    OutlinedTextField(value = times, onValueChange = { times = it }, label = { Text(L10n.text("debug_times", language)) }, singleLine = true)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     vm.setLoopConfig(interval.toLongOrNull() ?: 1000L, times.toIntOrNull() ?: 0)
                     showLoopDialog = false
-                }) { Text("确定", color = Color(0xFF3DDC84)) }
+                }) { Text(L10n.text("btn_ok", language), color = Color(0xFF3DDC84)) }
             },
-            dismissButton = { TextButton(onClick = { showLoopDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            dismissButton = { TextButton(onClick = { showLoopDialog = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
     }
 
@@ -290,10 +296,10 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showMtuDialog = false },
-            title = { Text("BLE MTU（空 = 不协商）", color = Color.White) },
+            title = { Text(L10n.text("set_mtu_title", language), color = Color.White) },
             text = {
                 Column {
-                    Text("范围 23–512，协商成功后按 MTU-3 分包。", color = Color(0xFF888888), fontSize = 11.sp)
+                    Text(L10n.text("set_mtu_range", language), color = Color(0xFF888888), fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(value = mtu, onValueChange = { mtu = it }, singleLine = true)
                 }
@@ -302,9 +308,9 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
                 TextButton(onClick = {
                     vm.setBleMtu(mtu.toIntOrNull() ?: 0)
                     showMtuDialog = false
-                }) { Text("确定", color = Color(0xFF3DDC84)) }
+                }) { Text(L10n.text("btn_ok", language), color = Color(0xFF3DDC84)) }
             },
-            dismissButton = { TextButton(onClick = { showMtuDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            dismissButton = { TextButton(onClick = { showMtuDialog = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
     }
 
@@ -316,21 +322,21 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showUuidDialog = false },
-            title = { Text("自定义 BLE UUID", color = Color.White) },
+            title = { Text(L10n.text("set_uuid_title", language), color = Color.White) },
             text = {
                 Column {
-                    ToggleRow("启用自定义 UUID", enabled) { enabled = it }
-                    OutlinedTextField(value = svc, onValueChange = { svc = it }, label = { Text("Service UUID") }, singleLine = true)
+                    ToggleRow(L10n.text("set_uuid_enable", language), enabled) { enabled = it }
+                    OutlinedTextField(value = svc, onValueChange = { svc = it }, label = { Text(L10n.text("set_service_uuid", language)) }, singleLine = true)
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = wr, onValueChange = { wr = it }, label = { Text("Write UUID") }, singleLine = true)
+                    OutlinedTextField(value = wr, onValueChange = { wr = it }, label = { Text(L10n.text("set_uuid_write", language)) }, singleLine = true)
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = nt, onValueChange = { nt = it }, label = { Text("Notify UUID（可空）") }, singleLine = true)
+                    OutlinedTextField(value = nt, onValueChange = { nt = it }, label = { Text(L10n.text("set_uuid_notify", language)) }, singleLine = true)
                 }
             },
             confirmButton = {
-                TextButton(onClick = { vm.setCustomUuid(enabled, svc, wr, nt); showUuidDialog = false }) { Text("确定", color = Color(0xFF3DDC84)) }
+                TextButton(onClick = { vm.setCustomUuid(enabled, svc, wr, nt); showUuidDialog = false }) { Text(L10n.text("btn_ok", language), color = Color(0xFF3DDC84)) }
             },
-            dismissButton = { TextButton(onClick = { showUuidDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            dismissButton = { TextButton(onClick = { showUuidDialog = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
     }
 
@@ -339,7 +345,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { editingMacro = null },
-            title = { Text("编辑宏步骤：${m.name}", color = Color.White) },
+            title = { Text(L10n.text("set_edit_macro", language) + m.name, color = Color.White) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     drafts.forEachIndexed { index, step ->
@@ -347,7 +353,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
                             OutlinedTextField(
                                 value = step.first,
                                 onValueChange = { v -> drafts = drafts.toMutableList().also { it[index] = v to step.second } },
-                                label = { Text("延时 ms") },
+                                label = { Text(L10n.text("set_delay_ms", language)) },
                                 modifier = Modifier.weight(0.35f),
                                 singleLine = true,
                             )
@@ -355,22 +361,22 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
                             OutlinedTextField(
                                 value = step.second,
                                 onValueChange = { v -> drafts = drafts.toMutableList().also { it[index] = step.first to v } },
-                                label = { Text("指令") },
+                                label = { Text(L10n.text("set_cmd", language)) },
                                 modifier = Modifier.weight(0.65f),
                                 singleLine = true,
                             )
                         }
                     }
-                    TextButton(onClick = { drafts = drafts + ("0" to "") }) { Text("+ 添加步骤", color = Color(0xFF3DDC84)) }
+                    TextButton(onClick = { drafts = drafts + ("0" to "") }) { Text(L10n.text("set_add_step", language), color = Color(0xFF3DDC84)) }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     vm.saveMacro(m.copy(steps = drafts.map { MacroStep(it.first.toLongOrNull() ?: 0L, it.second) }))
                     editingMacro = null
-                }) { Text("保存", color = Color(0xFF3DDC84)) }
+                }) { Text(L10n.text("btn_save", language), color = Color(0xFF3DDC84)) }
             },
-            dismissButton = { TextButton(onClick = { editingMacro = null }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            dismissButton = { TextButton(onClick = { editingMacro = null }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
     }
     // 更新提示
@@ -378,27 +384,27 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { updateInfo = null },
-            title = { Text("发现新版本", color = Color.White) },
+            title = { Text(L10n.text("set_new_version", language), color = Color.White) },
             text = {
                 Column {
-                    Text("提交 ${info.sha.take(7)} · ${info.date}", color = Color(0xFF888888), fontSize = 11.sp)
+                    Text("${L10n.text("set_commit", language)} ${info.sha.take(7)} · ${info.date}", color = Color(0xFF888888), fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(info.message, color = Color(0xFFDDDDDD), fontSize = 13.sp)
                     if (info.apkUrl == null) {
                         Spacer(Modifier.height(8.dp))
-                        Text("最新 Release 暂无 APK，可前往仓库查看。", color = Color(0xFFFFC107), fontSize = 12.sp)
+                        Text(L10n.text("set_no_apk", language), color = Color(0xFFFFC107), fontSize = 12.sp)
                     }
                 }
             },
             confirmButton = {
                 if (info.apkUrl != null) {
-                    TextButton(onClick = { downloadUpdate(info); updateInfo = null }) { Text("下载安装", color = Color(0xFF3DDC84)) }
+                    TextButton(onClick = { downloadUpdate(info); updateInfo = null }) { Text(L10n.text("set_download_install", language), color = Color(0xFF3DDC84)) }
                 }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { UpdateRepository.openRepo(context); updateInfo = null }) { Text("仓库", color = Color(0xFFAAAAAA)) }
-                    TextButton(onClick = { updateInfo = null }) { Text("关闭", color = Color(0xFFAAAAAA)) }
+                    TextButton(onClick = { UpdateRepository.openRepo(context); updateInfo = null }) { Text(L10n.text("set_repo", language), color = Color(0xFFAAAAAA)) }
+                    TextButton(onClick = { updateInfo = null }) { Text(L10n.text("btn_close", language), color = Color(0xFFAAAAAA)) }
                 }
             },
         )
@@ -429,6 +435,7 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 @Composable
 private fun SingleChoiceDialog(title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
+    val lang by SettingsRepo.language.collectAsState()
     AlertDialog(
         containerColor = Color(0xFF1C1C1C),
         onDismissRequest = onDismiss,
@@ -443,6 +450,6 @@ private fun SingleChoiceDialog(title: String, options: List<String>, selected: I
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭", color = Color(0xFFAAAAAA)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(L10n.text("btn_close", lang), color = Color(0xFFAAAAAA)) } },
     )
 }

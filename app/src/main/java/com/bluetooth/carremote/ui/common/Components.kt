@@ -20,6 +20,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bluetooth.carremote.data.ConnectionState
+import com.bluetooth.carremote.data.L10n
+import com.bluetooth.carremote.data.SettingsRepo
 
 @Composable
 fun SectionCard(
@@ -76,11 +80,12 @@ fun DarkButton(
 
 @Composable
 fun ConnectionBadge(state: ConnectionState, name: String) {
+    val language by SettingsRepo.language.collectAsState()
     val (color, label) = when (state) {
-        ConnectionState.CONNECTED -> Color(0xFF3DDC84) to if (name.isNotEmpty()) "已连接：$name" else "已连接"
-        ConnectionState.CONNECTING -> Color(0xFFFFC107) to "连接中…"
-        ConnectionState.FAILED -> Color(0xFFE57373) to "连接失败"
-        ConnectionState.DISCONNECTED -> Color(0xFF888888) to "未连接"
+        ConnectionState.CONNECTED -> Color(0xFF3DDC84) to if (name.isNotEmpty()) "${L10n.text("state_connected", language)}: $name" else L10n.text("state_connected", language)
+        ConnectionState.CONNECTING -> Color(0xFFFFC107) to L10n.text("state_connecting", language)
+        ConnectionState.FAILED -> Color(0xFFE57373) to L10n.text("state_failed", language)
+        ConnectionState.DISCONNECTED -> Color(0xFF888888) to L10n.text("state_disconnected", language)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(

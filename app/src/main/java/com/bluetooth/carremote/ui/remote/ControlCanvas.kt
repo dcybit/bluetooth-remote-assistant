@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bluetooth.carremote.data.ControlComponent
 import com.bluetooth.carremote.data.ControlKind
+import com.bluetooth.carremote.data.L10n
+import com.bluetooth.carremote.data.SettingsRepo
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -257,6 +260,7 @@ private class DragRef(
 
 @Composable
 private fun StaticPreview(c: ControlComponent, selected: Boolean) {
+    val language by SettingsRepo.language.collectAsState()
     val contentBg = when (c.kind) {
         ControlKind.SLIDER_H, ControlKind.SLIDER_V -> Color(0xFF1A1A1A)
         ControlKind.SPRING_H, ControlKind.SPRING_V -> Color(0xFF1A1A1A)
@@ -283,16 +287,16 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
             ControlKind.SPRING_H -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = false, fromZero = false, markerPos = 0f)
             ControlKind.SPRING_V -> SliderTrackPreview(Modifier.fillMaxSize(), vertical = true, fromZero = false, markerPos = 0f)
             ControlKind.MACRO -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LabelLines(c.label, "宏", Color(0xFFE0D0FF), c.size)
+                LabelLines(c.label, L10n.text("cmp_macro", language), Color(0xFFE0D0FF), c.size)
                 Text("▶", color = Color(0xFFBB88FF), fontSize = markSize(c.size, 0.95f))
             }
             ControlKind.BUTTON -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LabelLines(c.label, "按钮", FG, c.size)
+                LabelLines(c.label, L10n.text("cmp_button", language), FG, c.size)
                 if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = markSize(c.size, 0.62f))
             }
             ControlKind.TOGGLE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LabelLines(c.label, "开关", Color(0xFFCCCCCC), c.size)
-                Text("关", color = DIM, fontSize = markSize(c.size, 0.75f))
+                LabelLines(c.label, L10n.text("cmp_toggle", language), Color(0xFFCCCCCC), c.size)
+                Text(L10n.text("cmp_off", language), color = DIM, fontSize = markSize(c.size, 0.75f))
             }
         }
 
@@ -378,6 +382,7 @@ private fun canSend(lastSend: Long, rateMs: Long): Pair<Boolean, Long> {
 
 @Composable
 private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
+    val language by SettingsRepo.language.collectAsState()
     var pressed by remember(c.id) { mutableStateOf(false) }
 
     // 按住即发送：按下立即发送一次，持续按住按 rateMs 节流重复发送，松手立即停止
@@ -416,7 +421,7 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LabelLines(c.label, "按钮", FG, c.size)
+            LabelLines(c.label, L10n.text("cmp_button", language), FG, c.size)
             if (c.cmd.isNotEmpty()) Text(c.cmd, color = ACCENT, fontSize = markSize(c.size, 0.62f))
         }
     }
@@ -424,6 +429,7 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
 
 @Composable
 private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
+    val language by SettingsRepo.language.collectAsState()
     var on by remember(c.id) { mutableStateOf(false) }
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
@@ -438,8 +444,8 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LabelLines(c.label, "开关", if (on) ACCENT else Color(0xFFCCCCCC), c.size)
-            Text(if (on) "开" else "关", color = if (on) ACCENT else DIM, fontSize = markSize(c.size, 0.75f))
+            LabelLines(c.label, L10n.text("cmp_toggle", language), if (on) ACCENT else Color(0xFFCCCCCC), c.size)
+            Text(if (on) L10n.text("cmp_on", language) else L10n.text("cmp_off", language), color = if (on) ACCENT else DIM, fontSize = markSize(c.size, 0.75f))
         }
     }
 }
@@ -679,6 +685,7 @@ private fun RuntimeSpring(c: ControlComponent, vertical: Boolean, onSend: (Strin
 
 @Composable
 private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Unit)?) {
+    val language by SettingsRepo.language.collectAsState()
     var pressed by remember(c.id) { mutableStateOf(false) }
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
@@ -692,7 +699,7 @@ private fun RuntimeMacroButton(c: ControlComponent, onRunMacro: ((String) -> Uni
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LabelLines(c.label, "宏", Color(0xFFE0D0FF), c.size)
+            LabelLines(c.label, L10n.text("cmp_macro", language), Color(0xFFE0D0FF), c.size)
             Text("▶", color = Color(0xFFBB88FF), fontSize = markSize(c.size, 0.95f))
         }
     }

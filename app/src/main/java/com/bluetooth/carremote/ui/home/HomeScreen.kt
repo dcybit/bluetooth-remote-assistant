@@ -74,40 +74,40 @@ fun HomeScreen(nav: NavController) {
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { nav.navigate("settings") }) {
-                    Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
+                    Icon(Icons.Filled.Settings, contentDescription = L10n.text("cd_settings", language), tint = Color(0xFFCCCCCC))
                 }
             }
         }
         item {
-            SectionCard(title = "功能") {
+            SectionCard(title = L10n.text("home_features", language)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureRow(Icons.Filled.SportsEsports, "遥控器", "8 类自定义控件，可配置指令与宏录制") {
+                    FeatureRow(Icons.Filled.SportsEsports, L10n.text("remote", language), L10n.text("home_remote_desc", language)) {
                         nav.navigate("remote")
                     }
-                    FeatureRow(Icons.Filled.Terminal, "串口调试", "AT 指令收发，日志查看，快捷命令") {
+                    FeatureRow(Icons.Filled.Terminal, L10n.text("debug", language), L10n.text("home_debug_desc", language)) {
                         nav.navigate("debug")
                     }
-                    FeatureRow(Icons.Filled.Bluetooth, "蓝牙连接", "扫描并连接各类经典 / BLE 蓝牙模块") {
+                    FeatureRow(Icons.Filled.Bluetooth, L10n.text("bluetooth", language), L10n.text("home_bt_desc", language)) {
                         nav.navigate("devices")
                     }
                 }
             }
         }
         if (macros.isNotEmpty()) {
-            item { SectionCard(title = "已录制的宏（点击执行）") {} }
+            item { SectionCard(title = L10n.text("home_macros", language)) {} }
             items(macros, key = { it.id }) { macro ->
                 MacroRow(macro) { remoteVm.runMacro(macro.id) }
             }
         }
         item {
-            SectionCard(title = "系统") {
+            SectionCard(title = L10n.text("home_system", language)) {
                 Row(
                     Modifier.fillMaxWidth().clickable { nav.navigate("settings") },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.Settings, null, tint = Color(0xFFCCCCCC), modifier = Modifier.size(20.dp))
                     Spacer(Modifier.size(10.dp))
-                    Text("设置", color = Color(0xFFE0E0E0), fontSize = 15.sp)
+                    Text(L10n.text("settings", language), color = Color(0xFFE0E0E0), fontSize = 15.sp)
                     Spacer(Modifier.weight(1f))
                     Text("›", color = Color(0xFF666666), fontSize = 18.sp)
                 }
@@ -140,6 +140,7 @@ private fun FeatureRow(icon: ImageVector, title: String, desc: String, onClick: 
 
 @Composable
 private fun MacroRow(macro: Macro, onRun: () -> Unit) {
+    val language by SettingsRepo.language.collectAsState()
     Card(
         onClick = onRun,
         modifier = Modifier.fillMaxWidth(),
@@ -151,7 +152,7 @@ private fun MacroRow(macro: Macro, onRun: () -> Unit) {
             Spacer(Modifier.size(10.dp))
             Text(macro.name, color = Color(0xFFE0E0E0), fontSize = 14.sp)
             Spacer(Modifier.weight(1f))
-            Text("${macro.steps.size} 步", color = Color(0xFF777777), fontSize = 12.sp)
+            Text("${macro.steps.size}${L10n.text("remote_steps", language)}", color = Color(0xFF777777), fontSize = 12.sp)
         }
     }
 }

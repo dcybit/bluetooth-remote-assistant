@@ -46,6 +46,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.bluetooth.carremote.data.L10n
+import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.ui.common.SectionCard
 
 private data class HelpItem(
@@ -68,6 +72,7 @@ private val accent = Color(0xFF3DDC84)
 
 @Composable
 fun HelpScreen(nav: NavController) {
+    val language by SettingsRepo.language.collectAsState()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
     ) {
@@ -75,92 +80,92 @@ fun HelpScreen(nav: NavController) {
             IconButton(onClick = { nav.popBackStack() }) {
                 Icon(Icons.Filled.ArrowBack, null, tint = Color(0xFFCCCCCC))
             }
-            Text("帮助 · 图标说明", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(L10n.text("title_help", language), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
 
-        SectionCard(title = "通用 / 顶部栏") {
-            HelpRow(HelpItem("齿轮", "设置入口；主页、调试页、遥控器页右上角均有", Icons.Filled.Settings))
-            HelpRow(HelpItem("返回箭头", "返回上一页或退出当前遥控配置", Icons.Filled.ArrowBack))
-            HelpRow(HelpItem("›", "可点击进入下一级页面", symbol = "›"))
-            HelpRow(HelpItem("● 绿 / 黄 / 红 / 灰", "连接状态：已连接 / 连接中 / 连接失败 / 未连接，点击可进入蓝牙页", symbol = "●"))
-        }
-        Spacer(Modifier.height(10.dp))
-
-        SectionCard(title = "底部导航 / 主页") {
-            HelpRow(HelpItem("房子", "主页", Icons.Filled.Home))
-            HelpRow(HelpItem("蓝牙", "蓝牙连接页", Icons.Filled.Bluetooth))
-            HelpRow(HelpItem("终端", "串口调试页", Icons.Filled.Terminal))
-            HelpRow(HelpItem("手柄", "遥控器页", Icons.Filled.SportsEsports))
-            HelpRow(HelpItem("▶", "已录制的宏，点击立即执行", Icons.Filled.PlayArrow))
+        SectionCard(title = L10n.text("help_general", language)) {
+            HelpRow(HelpItem(L10n.text("h1n", language), L10n.text("h1d", language), Icons.Filled.Settings))
+            HelpRow(HelpItem(L10n.text("h2n", language), L10n.text("h2d", language), Icons.Filled.ArrowBack))
+            HelpRow(HelpItem(L10n.text("h3n", language), L10n.text("h3d", language), symbol = "›"))
+            HelpRow(HelpItem(L10n.text("h4n", language), L10n.text("h4d", language), symbol = "●"))
         }
         Spacer(Modifier.height(10.dp))
 
-        SectionCard(title = "蓝牙页") {
-            HelpRow(HelpItem("蓝牙", "进入蓝牙连接页或表示蓝牙未开启", Icons.Filled.Bluetooth))
-            HelpRow(HelpItem("雷达", "正在扫描附近设备", Icons.Filled.BluetoothSearching))
-            HelpRow(HelpItem("刷新", "重新扫描设备", Icons.Filled.Refresh))
-            HelpRow(HelpItem("放大镜", "按设备名 / MAC / 别名搜索", Icons.Filled.Search))
-            HelpRow(HelpItem("星标", "收藏 / 取消收藏设备，收藏设备优先显示", Icons.Filled.Star))
-            HelpRow(HelpItem("空心星", "未收藏设备", Icons.Filled.StarBorder))
-            HelpRow(HelpItem("铅笔", "设置设备别名（长按星标旁按钮）", Icons.Filled.Edit))
-            HelpRow(HelpItem("服务端", "本机作为 SPP 服务端等待客户端连入", symbol = "S"))
-            HelpRow(HelpItem("×", "断开当前连接", Icons.Filled.Close))
+        SectionCard(title = L10n.text("help_nav", language)) {
+            HelpRow(HelpItem(L10n.text("h5n", language), L10n.text("h5d", language), Icons.Filled.Home))
+            HelpRow(HelpItem(L10n.text("h6n", language), L10n.text("h6d", language), Icons.Filled.Bluetooth))
+            HelpRow(HelpItem(L10n.text("h7n", language), L10n.text("h7d", language), Icons.Filled.Terminal))
+            HelpRow(HelpItem(L10n.text("h8n", language), L10n.text("h8d", language), Icons.Filled.SportsEsports))
+            HelpRow(HelpItem(L10n.text("h9n", language), L10n.text("h9d", language), Icons.Filled.PlayArrow))
         }
         Spacer(Modifier.height(10.dp))
 
-        SectionCard(title = "串口调试页") {
-            HelpRow(HelpItem("↓", "自动滚动 / 跳到最新日志", Icons.Filled.VerticalAlignBottom))
-            HelpRow(HelpItem("⋮", "更多操作（复制全部、分享、清空日志）", Icons.Filled.MoreVert))
-            HelpRow(HelpItem("复制", "复制全部日志", Icons.Filled.ContentCopy))
-            HelpRow(HelpItem("分享", "分享调试日志", Icons.Filled.Share))
-            HelpRow(HelpItem("垃圾桶", "清空日志", Icons.Filled.Delete))
-            HelpRow(HelpItem("+", "添加快捷指令", Icons.Filled.Add))
-            HelpRow(HelpItem("发送", "发送输入框内容", Icons.Filled.Send))
-            HelpRow(HelpItem("时钟", "历史命令", Icons.Filled.History))
-            HelpRow(HelpItem("十六进制", "十六进制显示/发送；把文字按当前中文编码转换为字节显示", symbol = "HEX"))
-            HelpRow(HelpItem("放大镜", "按关键词过滤日志", Icons.Filled.Search))
-            HelpRow(HelpItem("保存", "把日志保存为 txt 并分享", Icons.Filled.Save))
-            HelpRow(HelpItem("图表", "实时波形：解析接收数值并绘制多通道曲线", Icons.Filled.ShowChart))
-            HelpRow(HelpItem("回形针", "读取本地文件并按原始字节发送", Icons.Filled.AttachFile))
-            HelpRow(HelpItem("自定义循环", "设置间隔与次数后重复发送输入内容", symbol = "↻"))
-            HelpRow(HelpItem("脚本", "每行一条指令，按顺序间隔发送", symbol = "≡"))
-            HelpRow(HelpItem("CRC", "计算输入框内容的 CRC32 并追加", symbol = "#"))
+        SectionCard(title = L10n.text("help_devices", language)) {
+            HelpRow(HelpItem(L10n.text("h10n", language), L10n.text("h10d", language), Icons.Filled.Bluetooth))
+            HelpRow(HelpItem(L10n.text("h11n", language), L10n.text("h11d", language), Icons.Filled.BluetoothSearching))
+            HelpRow(HelpItem(L10n.text("h12n", language), L10n.text("h12d", language), Icons.Filled.Refresh))
+            HelpRow(HelpItem(L10n.text("h13n", language), L10n.text("h13d", language), Icons.Filled.Search))
+            HelpRow(HelpItem(L10n.text("h14n", language), L10n.text("h14d", language), Icons.Filled.Star))
+            HelpRow(HelpItem(L10n.text("h15n", language), L10n.text("h15d", language), Icons.Filled.StarBorder))
+            HelpRow(HelpItem(L10n.text("h16n", language), L10n.text("h16d", language), Icons.Filled.Edit))
+            HelpRow(HelpItem(L10n.text("h17n", language), L10n.text("h17d", language), symbol = "S"))
+            HelpRow(HelpItem(L10n.text("h18n", language), L10n.text("h18d", language), Icons.Filled.Close))
         }
         Spacer(Modifier.height(10.dp))
 
-        SectionCard(title = "遥控器页") {
-            HelpRow(HelpItem("手柄", "遥控配置", Icons.Filled.SportsEsports))
-            HelpRow(HelpItem("铅笔", "编辑配置或编辑布局", Icons.Filled.Edit))
-            HelpRow(HelpItem("+", "新增配置或添加组件", Icons.Filled.Add))
-            HelpRow(HelpItem("返回箭头", "退出遥控/编辑页", Icons.Filled.ArrowBack))
-            HelpRow(HelpItem("红点", "宏录制中，旁边数字为已录制步数", Icons.Filled.FiberManualRecord))
-            HelpRow(HelpItem("三横线", "打开组件列表菜单", Icons.Filled.Menu))
-            HelpRow(HelpItem("垃圾桶", "删除组件", Icons.Filled.Delete))
-            HelpRow(HelpItem("导出配置", "复制全部遥控配置为 JSON", Icons.Filled.Share))
-            HelpRow(HelpItem("导入配置", "从剪贴板粘贴配置 JSON", Icons.Filled.ContentCopy))
-            HelpRow(HelpItem("管理 / 完成", "进入或退出批量管理模式", Icons.Filled.Delete))
-            HelpRow(HelpItem("全选 / 勾选框", "管理中全选或逐个选择配置，确认后可批量删除", symbol = "✓"))
+        SectionCard(title = L10n.text("help_debug", language)) {
+            HelpRow(HelpItem(L10n.text("h19n", language), L10n.text("h19d", language), Icons.Filled.VerticalAlignBottom))
+            HelpRow(HelpItem(L10n.text("h20n", language), L10n.text("h20d", language), Icons.Filled.MoreVert))
+            HelpRow(HelpItem(L10n.text("h21n", language), L10n.text("h21d", language), Icons.Filled.ContentCopy))
+            HelpRow(HelpItem(L10n.text("h22n", language), L10n.text("h22d", language), Icons.Filled.Share))
+            HelpRow(HelpItem(L10n.text("h23n", language), L10n.text("h23d", language), Icons.Filled.Delete))
+            HelpRow(HelpItem(L10n.text("h24n", language), L10n.text("h24d", language), Icons.Filled.Add))
+            HelpRow(HelpItem(L10n.text("h25n", language), L10n.text("h25d", language), Icons.Filled.Send))
+            HelpRow(HelpItem(L10n.text("h26n", language), L10n.text("h26d", language), Icons.Filled.History))
+            HelpRow(HelpItem(L10n.text("h27n", language), L10n.text("h27d", language), symbol = "HEX"))
+            HelpRow(HelpItem(L10n.text("h28n", language), L10n.text("h28d", language), Icons.Filled.Search))
+            HelpRow(HelpItem(L10n.text("h29n", language), L10n.text("h29d", language), Icons.Filled.Save))
+            HelpRow(HelpItem(L10n.text("h30n", language), L10n.text("h30d", language), Icons.Filled.ShowChart))
+            HelpRow(HelpItem(L10n.text("h31n", language), L10n.text("h31d", language), Icons.Filled.AttachFile))
+            HelpRow(HelpItem(L10n.text("h32n", language), L10n.text("h32d", language), symbol = "↻"))
+            HelpRow(HelpItem(L10n.text("h33n", language), L10n.text("h33d", language), symbol = "≡"))
+            HelpRow(HelpItem(L10n.text("h34n", language), L10n.text("h34d", language), symbol = "#"))
         }
         Spacer(Modifier.height(10.dp))
 
-        SectionCard(title = "设置页") {
-            HelpRow(HelpItem("铅笔", "重命名宏", Icons.Filled.Edit))
-            HelpRow(HelpItem("三横线", "编辑宏步骤的延时与指令", Icons.Filled.Menu))
-            HelpRow(HelpItem("垃圾桶", "删除宏", Icons.Filled.Delete))
-            HelpRow(HelpItem("MTU", "BLE MTU 协商字节数", symbol = "M"))
-            HelpRow(HelpItem("UUID", "自定义 BLE 服务与特征 UUID", symbol = "U"))
-            HelpRow(HelpItem("语言", "界面语言：跟随系统 / 中文 / English", symbol = "文"))
-            HelpRow(HelpItem("通知", "后台保活通知，降低连接被回收概率", Icons.Filled.Settings))
+        SectionCard(title = L10n.text("help_remote", language)) {
+            HelpRow(HelpItem(L10n.text("h35n", language), L10n.text("h35d", language), Icons.Filled.SportsEsports))
+            HelpRow(HelpItem(L10n.text("h36n", language), L10n.text("h36d", language), Icons.Filled.Edit))
+            HelpRow(HelpItem(L10n.text("h37n", language), L10n.text("h37d", language), Icons.Filled.Add))
+            HelpRow(HelpItem(L10n.text("h38n", language), L10n.text("h38d", language), Icons.Filled.ArrowBack))
+            HelpRow(HelpItem(L10n.text("h39n", language), L10n.text("h39d", language), Icons.Filled.FiberManualRecord))
+            HelpRow(HelpItem(L10n.text("h40n", language), L10n.text("h40d", language), Icons.Filled.Menu))
+            HelpRow(HelpItem(L10n.text("h41n", language), L10n.text("h41d", language), Icons.Filled.Delete))
+            HelpRow(HelpItem(L10n.text("h42n", language), L10n.text("h42d", language), Icons.Filled.Share))
+            HelpRow(HelpItem(L10n.text("h43n", language), L10n.text("h43d", language), Icons.Filled.ContentCopy))
+            HelpRow(HelpItem(L10n.text("h44n", language), L10n.text("h44d", language), Icons.Filled.Delete))
+            HelpRow(HelpItem(L10n.text("h45n", language), L10n.text("h45d", language), symbol = "✓"))
         }
         Spacer(Modifier.height(10.dp))
 
-        SectionCard(title = "FAQ / 排错") {
-            HelpRow(HelpItem("搜不到设备", "确认模块已上电并处于可发现模式；Android 11 以下需定位权限，12+ 需附近设备权限", symbol = "?"))
-            HelpRow(HelpItem("连接后立即断开", "检查模块供电与波特率；打开自动重连可尝试恢复", symbol = "?"))
-            HelpRow(HelpItem("中文乱码", "设置页切换 UTF-8 / GBK，确保手机与模块两端编码一致", symbol = "?"))
-            HelpRow(HelpItem("HEX 发送失败", "输入需为偶数个十六进制字符，支持空格、逗号与 0x 前缀", symbol = "?"))
-            HelpRow(HelpItem("BLE 写入无反应", "确认自定义 UUID 正确，或关闭自定义 UUID 让应用自动识别", symbol = "?"))
-            HelpRow(HelpItem("后台断连", "开启后台保活通知并关闭电池优化；物理干扰与距离也会影响", symbol = "?"))
+        SectionCard(title = L10n.text("help_settings", language)) {
+            HelpRow(HelpItem(L10n.text("h46n", language), L10n.text("h46d", language), Icons.Filled.Edit))
+            HelpRow(HelpItem(L10n.text("h47n", language), L10n.text("h47d", language), Icons.Filled.Menu))
+            HelpRow(HelpItem(L10n.text("h48n", language), L10n.text("h48d", language), Icons.Filled.Delete))
+            HelpRow(HelpItem(L10n.text("h49n", language), L10n.text("h49d", language), symbol = "M"))
+            HelpRow(HelpItem(L10n.text("h50n", language), L10n.text("h50d", language), symbol = "U"))
+            HelpRow(HelpItem(L10n.text("h51n", language), L10n.text("h51d", language), symbol = "文"))
+            HelpRow(HelpItem(L10n.text("h52n", language), L10n.text("h52d", language), Icons.Filled.Settings))
+        }
+        Spacer(Modifier.height(10.dp))
+
+        SectionCard(title = L10n.text("help_faq", language)) {
+            HelpRow(HelpItem(L10n.text("h53n", language), L10n.text("h53d", language), symbol = "?"))
+            HelpRow(HelpItem(L10n.text("h54n", language), L10n.text("h54d", language), symbol = "?"))
+            HelpRow(HelpItem(L10n.text("h55n", language), L10n.text("h55d", language), symbol = "?"))
+            HelpRow(HelpItem(L10n.text("h56n", language), L10n.text("h56d", language), symbol = "?"))
+            HelpRow(HelpItem(L10n.text("h57n", language), L10n.text("h57d", language), symbol = "?"))
+            HelpRow(HelpItem(L10n.text("h58n", language), L10n.text("h58d", language), symbol = "?"))
         }
         Spacer(Modifier.height(20.dp))
     }

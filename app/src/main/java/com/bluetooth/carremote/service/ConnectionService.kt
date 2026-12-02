@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.content.ContextCompat
 import com.bluetooth.carremote.R
+import com.bluetooth.carremote.data.L10n
+import com.bluetooth.carremote.data.SettingsRepo
 
 /** 前台服务：提供常驻通知，降低后台连接被系统回收的概率 */
 class ConnectionService : Service() {
@@ -21,18 +23,19 @@ class ConnectionService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val lang = SettingsRepo.language.value
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "蓝牙调试保活",
+                L10n.text("notif_channel", lang),
                 NotificationManager.IMPORTANCE_LOW,
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("蓝牙串口调试助手")
-            .setContentText("保持连接，点击返回应用")
+            .setContentTitle(L10n.text("notif_title", lang))
+            .setContentText(L10n.text("notif_text", lang))
             .setContentIntent(
                 android.app.PendingIntent.getActivity(
                     this,

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bluetooth.carremote.bluetooth.BluetoothManager
 import com.bluetooth.carremote.data.DpadConfig
 import com.bluetooth.carremote.data.DpadKey
+import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.ExtraButton
 import com.bluetooth.carremote.data.Macro
 import com.bluetooth.carremote.data.MacroRepo
@@ -46,14 +47,14 @@ class RemoteViewModel : ViewModel() {
     fun pressDpad(group: Int, key: DpadKey) {
         val cfg: DpadConfig = if (group == 1) SettingsRepo.dpad1.value else SettingsRepo.dpad2.value
         val text = cfg.valueOf(key)
-        if (text.isNotEmpty()) doSend(text) else { _toast.value = "该按键未配置指令" }
+        if (text.isNotEmpty()) doSend(text) else { _toast.value = L10n.text("toast_key_unset", SettingsRepo.language.value) }
     }
 
     fun executeExtra(btn: ExtraButton) {
         when {
             !btn.macroId.isNullOrEmpty() -> runMacro(btn.macroId)
             btn.data.isNotEmpty() -> doSend(btn.data)
-            else -> _toast.value = "按钮未配置"
+            else -> _toast.value = L10n.text("toast_button_unset", SettingsRepo.language.value)
         }
     }
 
@@ -64,20 +65,20 @@ class RemoteViewModel : ViewModel() {
     }
 
     fun runMacro(macroId: String) {
-        val macro = MacroRepo.all().firstOrNull { it.id == macroId } ?: run { _toast.value = "宏不存在"; return }
+        val macro = MacroRepo.all().firstOrNull { it.id == macroId } ?: run { _toast.value = L10n.text("toast_macro_missing", SettingsRepo.language.value); return }
         viewModelScope.launch {
             for (step in macro.steps) {
                 delay(step.delayMs)
                 BluetoothManager.send(step.data)
             }
-            _toast.value = "宏「${macro.name}」执行完成"
+            _toast.value = String.format(L10n.text("toast_macro_done", SettingsRepo.language.value), macro.name)
         }
     }
 
     private fun doSend(text: String) {
         if (text.isEmpty()) return
         if (_recording.value) recordStep(text)
-        if (!BluetoothManager.send(text)) _toast.value = "未连接蓝牙设备"
+        if (!BluetoothManager.send(text)) _toast.value = L10n.text("toast_not_connected", SettingsRepo.language.value)
     }
 
     fun startRecording() {
@@ -85,24 +86,24 @@ class RemoteViewModel : ViewModel() {
         recSteps.clear()
         _recording.value = true
         _recordCount.value = 0
-        _toast.value = "开始录制，操作遥控按钮…"
+        _toast.value = L10n.text("toast_record_start", SettingsRepo.language.value)
     }
 
     fun stopRecording(name: String) {
         _recording.value = false
-        if (recSteps.isEmpty()) { _toast.value = "未录制到任何指令"; return }
-        val macroName = name.ifEmpty { "宏 ${System.currentTimeMillis() % 10000}" }
+        if (recSteps.isEmpty()) { _toast.value = L10n.text("toast_no_steps", SettingsRepo.language.value); return }
+        val macroName = name.ifEmpty { "${L10n.text("macro_word", SettingsRepo.language.value)} ${System.currentTimeMillis() % 10000}" }
         val macro = Macro(MacroRepo.newId(), macroName, recSteps.toList(), System.currentTimeMillis())
         MacroRepo.save(macro)
         val btn = ExtraButton(UUID.randomUUID().toString(), macroName, "", macro.id)
         SettingsRepo.setExtraButtons(SettingsRepo.extraButtons.value + btn)
-        _toast.value = "已录制 ${recSteps.size} 步，按钮已添加"
+        _toast.value = String.format(L10n.text("toast_record_done", SettingsRepo.language.value), recSteps.size)
     }
 
     fun cancelRecording() {
         _recording.value = false
         recSteps.clear()
-        _toast.value = "已取消录制"
+        _toast.value = L10n.text("toast_record_cancel", SettingsRepo.language.value)
     }
 
     private fun recordStep(text: String) {

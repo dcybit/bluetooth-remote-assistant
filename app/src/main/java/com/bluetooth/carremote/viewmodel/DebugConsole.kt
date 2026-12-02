@@ -1,6 +1,7 @@
 package com.bluetooth.carremote.viewmodel
 
 import com.bluetooth.carremote.bluetooth.BluetoothManager
+import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.NewLineMode
 import com.bluetooth.carremote.data.SettingsRepo
 import java.io.ByteArrayOutputStream
@@ -162,12 +163,12 @@ object DebugConsole {
         if (SettingsRepo.debugHexSend.value) {
             val bytes = parseHexInput(text)
             if (bytes == null) {
-                appendSystem("十六进制格式无效，示例：AT → 41 54")
+                appendSystem(L10n.text("sys_hex_invalid", SettingsRepo.language.value))
                 return
             }
             val ok = BluetoothManager.sendRaw(bytes)
             addEntry(DebugDir.TX, text.trim(), bytes, failed = !ok)
-            if (!ok) appendSystem("发送失败：设备未连接")
+            if (!ok) appendSystem(L10n.text("sys_send_fail", SettingsRepo.language.value))
         } else {
             doSendText(text)
         }
@@ -179,7 +180,7 @@ object DebugConsole {
         val payload = (text + suffix).toByteArray(SettingsRepo.textEncoding.value.charset)
         val ok = BluetoothManager.send(text)
         addEntry(DebugDir.TX, text, payload, failed = !ok)
-        if (!ok) appendSystem("发送失败：设备未连接")
+        if (!ok) appendSystem(L10n.text("sys_send_fail", SettingsRepo.language.value))
     }
 
     private fun rememberCommand(text: String) {
@@ -206,21 +207,21 @@ object DebugConsole {
         _repeatInterval.value = 0L
         if (intervalMs <= 0L) return
         if (_input.value.isEmpty()) {
-            appendSystem("请先输入要循环发送的内容")
+            appendSystem(L10n.text("sys_loop_need_input", SettingsRepo.language.value))
             return
         }
         if (!BluetoothManager.isConnected()) {
-            appendSystem("设备未连接，无法循环发送")
+            appendSystem(L10n.text("sys_loop_need_connect", SettingsRepo.language.value))
             return
         }
         _repeatInterval.value = intervalMs
         val limit = times.coerceAtLeast(0)
-        appendSystem("循环发送已开启，间隔 ${formatInterval(intervalMs)}${if (limit > 0) " ×$limit" else ""}")
+        appendSystem(String.format(L10n.text("sys_loop_start", SettingsRepo.language.value), formatInterval(intervalMs), if (limit > 0) " ×$limit" else ""))
         repeatJob = scope.launch {
             var sent = 0
             while (isActive && (limit == 0 || sent < limit)) {
                 if (!BluetoothManager.isConnected()) {
-                    appendSystem("连接已断开，循环发送停止")
+                    appendSystem(L10n.text("sys_loop_stopped", SettingsRepo.language.value))
                     break
                 }
                 val text = _input.value
@@ -243,13 +244,13 @@ object DebugConsole {
             lines.forEachIndexed { index, line ->
                 if (index > 0) delay(intervalMs)
                 if (!BluetoothManager.isConnected()) {
-                    appendSystem("连接已断开，脚本在第 ${index + 1} 条停止")
+                    appendSystem(String.format(L10n.text("sys_script_stopped", SettingsRepo.language.value), index + 1))
                     return@launch
                 }
                 doSend(line)
                 sent++
             }
-            appendSystem("脚本执行完成，共 $sent 条")
+            appendSystem(String.format(L10n.text("sys_script_done", SettingsRepo.language.value), sent))
         }
     }
 

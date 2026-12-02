@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.bluetooth.carremote.bluetooth.BluetoothManager
+import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.SettingsRepo
 
 private val channelColors = listOf(
@@ -45,6 +47,7 @@ private val channelColors = listOf(
 
 @Composable
 fun WaveScreen(nav: NavController) {
+    val language by SettingsRepo.language.collectAsState()
     var points by remember { mutableStateOf<List<FloatArray>>(emptyList()) }
     var paused by remember { mutableStateOf(false) }
 
@@ -67,22 +70,22 @@ fun WaveScreen(nav: NavController) {
             IconButton(onClick = { nav.popBackStack() }) {
                 Icon(Icons.Filled.ArrowBack, null, tint = Color(0xFFCCCCCC))
             }
-            Text("实时波形", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(L10n.text("wave_title", language), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("${points.size} 点", color = Color(0xFF666666), fontSize = 11.sp)
+            Text("${points.size}${L10n.text("wave_points", language)}", color = Color(0xFF666666), fontSize = 11.sp)
             IconButton(onClick = { paused = !paused }) {
                 Icon(
                     if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                    contentDescription = if (paused) "继续" else "暂停",
+                    contentDescription = if (paused) L10n.text("cd_resume", language) else L10n.text("cd_pause", language),
                     tint = Color(0xFFCCCCCC),
                 )
             }
             IconButton(onClick = { points = emptyList() }) {
-                Icon(Icons.Filled.Refresh, "清空", tint = Color(0xFFCCCCCC))
+                Icon(Icons.Filled.Refresh, L10n.text("cd_clear", language), tint = Color(0xFFCCCCCC))
             }
         }
         Text(
-            "自动解析接收数据中的数值，最多 4 通道；无数值的行会忽略。",
+            L10n.text("wave_hint", language),
             color = Color(0xFF666666), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp),
         )
         Spacer(Modifier.height(8.dp))

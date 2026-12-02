@@ -153,7 +153,7 @@ fun DebugScreen(nav: NavController) {
         runCatching {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             if (bytes != null) DebugConsole.sendRawBytes(bytes)
-        }.onFailure { Toast.makeText(context, "读取文件失败：${it.message}", Toast.LENGTH_LONG).show() }
+        }.onFailure { Toast.makeText(context, L10n.text("debug_file_read_fail", language) + (it.message ?: ""), Toast.LENGTH_LONG).show() }
     }
 
     // 自动滚动：仅在“跟随”开启时贴底，避免查看历史时被新数据拽走
@@ -172,9 +172,9 @@ fun DebugScreen(nav: NavController) {
                 if (scrolling && backward) DebugConsole.pauseAutoScroll()
             }
     }
-    fun copyText(text: String, tip: String = "已复制") {
+    fun copyText(text: String, tip: String = L10n.text("debug_copied", language)) {
         if (text.isEmpty()) {
-            Toast.makeText(context, "暂无可复制内容", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, L10n.text("debug_no_content", language), Toast.LENGTH_SHORT).show()
             return
         }
         clipboard.setText(AnnotatedString(text))
@@ -200,7 +200,7 @@ fun DebugScreen(nav: NavController) {
                 value = keyword,
                 onValueChange = { DebugConsole.setKeyword(it) },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("搜索日志", color = Color(0xFF555555), fontSize = 12.sp) },
+                placeholder = { Text(L10n.text("debug_search_logs", language), color = Color(0xFF555555), fontSize = 12.sp) },
                 leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF888888), modifier = Modifier.size(16.dp)) },
                 singleLine = true,
             )
@@ -208,7 +208,7 @@ fun DebugScreen(nav: NavController) {
             IconButton(onClick = {
                 val text = DebugConsole.snapshot()
                 if (text.isEmpty()) {
-                    Toast.makeText(context, "暂无日志可保存", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, L10n.text("debug_no_log_save", language), Toast.LENGTH_SHORT).show()
                 } else {
                     val file = LogFileRepo.save(context, text)
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -217,7 +217,7 @@ fun DebugScreen(nav: NavController) {
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(intent, "保存 / 分享日志文件"))
+                    context.startActivity(Intent.createChooser(intent, L10n.text("debug_save_chooser", language)))
                 }
             }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.Save, "保存日志", tint = Color(0xFFCCCCCC), modifier = Modifier.size(18.dp))
@@ -248,18 +248,18 @@ fun DebugScreen(nav: NavController) {
                     if (visible.isNotEmpty()) scope.launch { listState.scrollToItem(visible.lastIndex) }
                 }
             },
-            onCopyAll = { copyText(DebugConsole.snapshot(), "全部日志已复制") },
+            onCopyAll = { copyText(DebugConsole.snapshot(), L10n.text("debug_all_copied", language)) },
             onShare = {
                 val text = DebugConsole.snapshot()
                 if (text.isEmpty()) {
-                    Toast.makeText(context, "暂无日志可分享", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, L10n.text("debug_no_log_share", language), Toast.LENGTH_SHORT).show()
                 } else {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "蓝牙串口调试日志")
+                        putExtra(Intent.EXTRA_SUBJECT, L10n.text("debug_share_subject", language))
                         putExtra(Intent.EXTRA_TEXT, text)
                     }
-                    context.startActivity(Intent.createChooser(send, "分享调试日志"))
+                    context.startActivity(Intent.createChooser(send, L10n.text("debug_share_chooser", language)))
                 }
             },
             onClear = { DebugConsole.clear() },
@@ -294,7 +294,7 @@ fun DebugScreen(nav: NavController) {
             onCrc = {
                 val bytes = if (hexSend) parseHexInput(input) else input.toByteArray(SettingsRepo.textEncoding.value.charset)
                 if (bytes == null) {
-                    Toast.makeText(context, "十六进制格式无效", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, L10n.text("debug_hex_invalid", language), Toast.LENGTH_SHORT).show()
                 } else {
                     val crc = CRC32().apply { update(bytes) }.value
                     val base = input.replace(Regex("\\s*CRC32=[0-9A-Fa-f]{8}\\s*$"), "").trimEnd()
@@ -319,12 +319,12 @@ fun DebugScreen(nav: NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showLoopDialog = false },
-            title = { Text("自定义循环发送", color = Color.White) },
+            title = { Text(L10n.text("debug_custom_loop_title", language), color = Color.White) },
             text = {
                 Column {
-                    OutlinedTextField(value = loopDraft, onValueChange = { loopDraft = it }, label = { Text("间隔（毫秒）") }, singleLine = true)
+                    OutlinedTextField(value = loopDraft, onValueChange = { loopDraft = it }, label = { Text(L10n.text("debug_interval_ms", language)) }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = timesDraft, onValueChange = { timesDraft = it }, label = { Text("次数（0=无限）") }, singleLine = true)
+                    OutlinedTextField(value = timesDraft, onValueChange = { timesDraft = it }, label = { Text(L10n.text("debug_times", language)) }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -334,9 +334,9 @@ fun DebugScreen(nav: NavController) {
                     SettingsRepo.setLoopConfig(interval, times)
                     DebugConsole.setRepeatInterval(interval, times)
                     showLoopDialog = false
-                }) { Text("开始", color = Color(0xFF3DDC84)) }
+                }) { Text(L10n.text("btn_start", language), color = Color(0xFF3DDC84)) }
             },
-            dismissButton = { TextButton(onClick = { showLoopDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            dismissButton = { TextButton(onClick = { showLoopDialog = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
     }
 
@@ -344,25 +344,32 @@ fun DebugScreen(nav: NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showScriptDialog = false },
-            title = { Text("批量脚本发送", color = Color.White) },
+            title = { Text(L10n.text("debug_script_title", language), color = Color.White) },
             text = {
                 Column {
-                    Text("每行一条指令，依次发送", color = Color(0xFF888888), fontSize = 11.sp)
+                    Text(L10n.text("debug_script_hint", language), color = Color(0xFF888888), fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(value = scriptDraft, onValueChange = { scriptDraft = it }, minLines = 4, maxLines = 8)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = scriptInterval, onValueChange = { scriptInterval = it }, label = { Text("行间隔（毫秒）") }, singleLine = true)
+                    OutlinedTextField(value = scriptInterval, onValueChange = { scriptInterval = it }, label = { Text(L10n.text("debug_script_interval", language)) }, singleLine = true)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     DebugConsole.sendScript(scriptDraft, scriptInterval.toLongOrNull() ?: 200L)
                     showScriptDialog = false
-                }) { Text("执行", color = Color(0xFF3DDC84)) }
+                }) { Text(L10n.text("debug_script_exec", language), color = Color(0xFF3DDC84)) }
             },
-            dismissButton = { TextButton(onClick = { showScriptDialog = false }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+            dismissButton = { TextButton(onClick = { showScriptDialog = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
     }
+}
+
+private fun filterLabel(f: LogFilter, language: String): String = when (f) {
+    LogFilter.ALL -> L10n.text("filter_all", language)
+    LogFilter.TX -> L10n.text("filter_tx", language)
+    LogFilter.RX -> L10n.text("filter_rx", language)
+    LogFilter.SYS -> L10n.text("filter_sys", language)
 }
 
 private fun formatBytes(value: Long): String = when {
@@ -391,7 +398,7 @@ private fun HeaderRow(
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
+            Icon(Icons.Filled.Settings, contentDescription = L10n.text("cd_settings", language), tint = Color(0xFFCCCCCC))
         }
     }
 }
@@ -415,6 +422,7 @@ private fun ConsoleCard(
     onJumpLatest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val language by SettingsRepo.language.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) }
     Card(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -426,7 +434,7 @@ private fun ConsoleCard(
                 Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("收发日志", color = Color(0xFF9AA0A6), fontSize = 12.sp)
+                Text(L10n.text("debug_logs", language), color = Color(0xFF9AA0A6), fontSize = 12.sp)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "TX ${stats.txCount}/${formatBytes(stats.txBytes)} · RX ${stats.rxCount}/${formatBytes(stats.rxBytes)}",
@@ -440,7 +448,7 @@ private fun ConsoleCard(
                 IconButton(onClick = onToggleAutoScroll, modifier = Modifier.size(36.dp)) {
                     Icon(
                         Icons.Filled.VerticalAlignBottom,
-                        contentDescription = if (autoScroll) "暂停自动滚动" else "恢复自动滚动",
+                        contentDescription = if (autoScroll) L10n.text("cd_pause_scroll", language) else L10n.text("cd_resume_scroll", language),
                         tint = if (autoScroll) Accent else Color(0xFF5A5A5A),
                         modifier = Modifier.size(18.dp),
                     )
@@ -449,7 +457,7 @@ private fun ConsoleCard(
                     IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Filled.MoreVert,
-                            contentDescription = "更多",
+                            contentDescription = L10n.text("cd_more", language),
                             tint = Color(0xFF9A9A9A),
                             modifier = Modifier.size(18.dp),
                         )
@@ -459,15 +467,15 @@ private fun ConsoleCard(
                         onDismissRequest = { menuOpen = false },
                         containerColor = Color(0xFF1C1C1C),
                     ) {
-                        MenuItem("复制全部日志", Icons.Filled.ContentCopy) {
+                        MenuItem(L10n.text("debug_copy_all", language), Icons.Filled.ContentCopy) {
                             menuOpen = false
                             onCopyAll()
                         }
-                        MenuItem("分享日志", Icons.Filled.Share) {
+                        MenuItem(L10n.text("debug_share", language), Icons.Filled.Share) {
                             menuOpen = false
                             onShare()
                         }
-                        MenuItem("清空日志", Icons.Filled.Delete, danger = true) {
+                        MenuItem(L10n.text("debug_clear", language), Icons.Filled.Delete, danger = true) {
                             menuOpen = false
                             onClear()
                         }
@@ -480,7 +488,7 @@ private fun ConsoleCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 LogFilter.entries.forEach { f ->
-                    FilterPill(label = f.label, selected = filter == f) { onFilter(f) }
+                    FilterPill(label = filterLabel(f, language), selected = filter == f) { onFilter(f) }
                 }
             }
 
@@ -517,7 +525,7 @@ private fun ConsoleCard(
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("最新", color = Accent, fontSize = 11.sp)
+                        Text(L10n.text("debug_latest", language), color = Accent, fontSize = 11.sp)
                     }
                 }
             }
@@ -542,6 +550,7 @@ private fun MenuItem(
 
 @Composable
 private fun EmptyConsole(hasEntries: Boolean, filter: LogFilter) {
+    val language by SettingsRepo.language.collectAsStateWithLifecycle()
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -550,12 +559,12 @@ private fun EmptyConsole(hasEntries: Boolean, filter: LogFilter) {
         Icon(Icons.Filled.Terminal, contentDescription = null, tint = Color(0xFF2E2E2E), modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(8.dp))
         Text(
-            if (hasEntries && filter != LogFilter.ALL) "该分类暂无数据" else "暂无收发数据",
+            if (hasEntries && filter != LogFilter.ALL) L10n.text("debug_empty_filter", language) else L10n.text("debug_empty", language),
             color = Color(0xFF5C5C5C),
             fontSize = 13.sp,
         )
         Spacer(Modifier.height(4.dp))
-        Text("连接设备后，收发内容会按时间显示在这里", color = Color(0xFF3F3F3F), fontSize = 11.sp)
+        Text(L10n.text("debug_empty_hint", language), color = Color(0xFF3F3F3F), fontSize = 11.sp)
     }
 }
 
@@ -664,20 +673,21 @@ private fun QuickBar(
     onManage: () -> Unit,
     visible: Boolean,
 ) {
+    val language by SettingsRepo.language.collectAsStateWithLifecycle()
     if (!visible) return
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("快捷指令", color = Color(0xFF9AA0A6), fontSize = 12.sp)
+            Text(L10n.text("debug_quick", language), color = Color(0xFF9AA0A6), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
             TextButton(
                 onClick = onManage,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier.height(30.dp),
             ) {
-                Text("管理", color = Accent, fontSize = 12.sp)
+                Text(L10n.text("btn_manage", language), color = Accent, fontSize = 12.sp)
             }
         }
         LazyRow(
@@ -697,7 +707,7 @@ private fun QuickBar(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("添加指令", fontSize = 12.sp)
+                        Text(L10n.text("debug_add_cmd", language), fontSize = 12.sp)
                     }
                 }
             } else {
@@ -736,14 +746,15 @@ private fun InputDock(
     onCrc: () -> Unit,
     onUseHistory: (String) -> Unit,
 ) {
+    val language by SettingsRepo.language.collectAsStateWithLifecycle()
     var newLineMenu by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
     var historyMenu by remember { mutableStateOf(false) }
 
     val repeatLabel = when {
-        repeatInterval == 0L -> "循环 关"
-        repeatInterval % 1000 == 0L -> "循环 ${repeatInterval / 1000}s"
-        else -> "循环 ${repeatInterval}ms"
+        repeatInterval == 0L -> L10n.text("debug_loop_off", language)
+        repeatInterval % 1000 == 0L -> "${L10n.text("debug_loop", language)} ${repeatInterval / 1000}s"
+        else -> "${L10n.text("debug_loop", language)} ${repeatInterval}ms"
     }
 
     Card(
@@ -764,7 +775,7 @@ private fun InputDock(
                     ),
                     placeholder = {
                         Text(
-                            if (hexSend) "十六进制，如 41 54 0D 0A" else "输入指令，如 AT+NAME?",
+                            if (hexSend) L10n.text("debug_input_placeholder_hex", language) else L10n.text("debug_input_placeholder", language),
                             color = Color(0xFF555555),
                             fontSize = 13.sp,
                         )
@@ -788,7 +799,7 @@ private fun InputDock(
                         disabledContentColor = Color(0xFF555555),
                     ),
                 ) {
-                    Icon(Icons.Filled.Send, contentDescription = "发送", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.Send, contentDescription = L10n.text("cd_send", language), modifier = Modifier.size(20.dp))
                 }
             }
 
@@ -799,10 +810,10 @@ private fun InputDock(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SmallChip("HEX 发送", selected = hexSend) { onHexSend(!hexSend) }
+                SmallChip(L10n.text("debug_hex_send", language), selected = hexSend) { onHexSend(!hexSend) }
                 Spacer(Modifier.width(6.dp))
                 Box {
-                    SmallChip("换行 ${newLine.label}", enabled = !hexSend) { newLineMenu = true }
+                    SmallChip("${L10n.text("debug_newline", language)} ${newLine.label}", enabled = !hexSend) { newLineMenu = true }
                     DropdownMenu(
                         expanded = newLineMenu,
                         onDismissRequest = { newLineMenu = false },
@@ -812,7 +823,7 @@ private fun InputDock(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        "换行 ${mode.label}",
+                                        "${L10n.text("debug_newline", language)} ${mode.label}",
                                         color = if (mode == newLine) Accent else Color(0xFFDDDDDD),
                                         fontSize = 13.sp,
                                     )
@@ -833,12 +844,12 @@ private fun InputDock(
                         onDismissRequest = { repeatMenu = false },
                         containerColor = Color(0xFF1C1C1C),
                     ) {
-                        listOf(0L to "关闭", 200L to "200ms", 500L to "500ms", 1000L to "1s", 2000L to "2s")
+                        listOf(0L to L10n.text("btn_close", language), 200L to "200ms", 500L to "500ms", 1000L to "1s", 2000L to "2s")
                             .forEach { (interval, text) ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            if (interval == 0L) "关闭循环发送" else "每 $text 发送一次",
+                                            if (interval == 0L) L10n.text("debug_loop_close", language) else String.format(L10n.text("debug_every", language), text),
                                             color = if (interval == repeatInterval) Accent else Color(0xFFDDDDDD),
                                             fontSize = 13.sp,
                                         )
@@ -852,17 +863,17 @@ private fun InputDock(
                     }
                 }
                 Spacer(Modifier.width(6.dp))
-                SmallChip("自定义循环") { onCustomLoop() }
+                SmallChip(L10n.text("debug_custom_loop", language)) { onCustomLoop() }
                 Spacer(Modifier.width(6.dp))
-                SmallChip("脚本") { onScript() }
+                SmallChip(L10n.text("debug_script", language)) { onScript() }
                 Spacer(Modifier.width(6.dp))
-                SmallChip("CRC") { onCrc() }
+                SmallChip(L10n.text("debug_crc", language)) { onCrc() }
                 Spacer(Modifier.width(8.dp))
                 Box {
                     IconButton(onClick = { historyMenu = true }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Filled.History,
-                            contentDescription = "发送历史",
+                            contentDescription = L10n.text("cd_history", language),
                             tint = Color(0xFF8A8A8A),
                             modifier = Modifier.size(18.dp),
                         )
@@ -874,7 +885,7 @@ private fun InputDock(
                     ) {
                         if (history.isEmpty()) {
                             DropdownMenuItem(
-                                text = { Text("暂无发送历史", color = Color(0xFF777777), fontSize = 12.sp) },
+                                text = { Text(L10n.text("debug_no_history", language), color = Color(0xFF777777), fontSize = 12.sp) },
                                 onClick = { historyMenu = false },
                             )
                         } else {
@@ -912,11 +923,12 @@ private fun QuickCommandDialog(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val language by SettingsRepo.language.collectAsStateWithLifecycle()
     var draft by remember { mutableStateOf("") }
     AlertDialog(
         containerColor = Color(0xFF171717),
         onDismissRequest = onDismiss,
-        title = { Text("快捷指令", color = Color.White, fontSize = 18.sp) },
+        title = { Text(L10n.text("debug_quick", language), color = Color.White, fontSize = 18.sp) },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -925,7 +937,7 @@ private fun QuickCommandDialog(
                         onValueChange = { draft = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text("如 AT+BAUD=9600", color = Color(0xFF555555), fontSize = 12.sp) },
+                        placeholder = { Text(L10n.text("debug_quick_add_hint", language), color = Color(0xFF555555), fontSize = 12.sp) },
                         textStyle = LocalTextStyle.current.copy(fontSize = 13.sp, fontFamily = FontFamily.Monospace),
                         shape = RoundedCornerShape(10.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -944,13 +956,13 @@ private fun QuickCommandDialog(
                         modifier = Modifier.size(44.dp),
                         shape = RoundedCornerShape(10.dp),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = "添加", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Add, contentDescription = L10n.text("cd_add", language), modifier = Modifier.size(18.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (commands.isEmpty()) {
                     Text(
-                        "暂无快捷指令，添加后可在调试页一键发送",
+                        L10n.text("debug_quick_empty", language),
                         color = Color(0xFF666666),
                         fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -977,7 +989,7 @@ private fun QuickCommandDialog(
                                 IconButton(onClick = { onRemove(cmd) }, modifier = Modifier.size(36.dp)) {
                                     Icon(
                                         Icons.Filled.Delete,
-                                        contentDescription = "删除",
+                                        contentDescription = L10n.text("cd_delete", language),
                                         tint = Color(0xFFE57373),
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -989,10 +1001,10 @@ private fun QuickCommandDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("完成", color = Accent) }
+            TextButton(onClick = onDismiss) { Text(L10n.text("btn_done", language), color = Accent) }
         },
         dismissButton = {
-            TextButton(onClick = onReset) { Text("恢复默认", color = Color(0xFFAAAAAA)) }
+            TextButton(onClick = onReset) { Text(L10n.text("debug_quick_reset", language), color = Color(0xFFAAAAAA)) }
         },
     )
 }

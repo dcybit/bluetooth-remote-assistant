@@ -94,9 +94,9 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
         val trimmed = manualMac.trim()
         when {
             !vm.isValidMacAddress(trimmed) ->
-                Toast.makeText(context, "MAC 格式不正确，形如 3C:26:BE:AF:C1:D2", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, L10n.text("devices_mac_invalid", language), Toast.LENGTH_SHORT).show()
             !vm.isBluetoothEnabled() ->
-                Toast.makeText(context, "请先开启蓝牙", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, L10n.text("devices_bt_off_connect", language), Toast.LENGTH_SHORT).show()
             else -> vm.connectByAddress(trimmed)
         }
     }
@@ -127,22 +127,22 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
         ) {
             Text(L10n.text("title_devices", language), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            DarkButton(if (scanning) "停止" else "扫描", onClick = { ensureAndScan() })
+            DarkButton(if (scanning) L10n.text("btn_stop", language) else L10n.text("btn_scan", language), onClick = { ensureAndScan() })
         }
 
-        SectionCard(title = "当前连接") {
+        SectionCard(title = L10n.text("devices_current", language)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ConnectionBadge(state, connectedName)
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(onClick = {
-                    if (connectedName == "SPP 服务端") vm.stopServer() else vm.startServer()
-                }) { Text(if (connectedName == "SPP 服务端") "停止服务端" else "服务端") }
+                    if (vm.isServerMode()) vm.stopServer() else vm.startServer()
+                }) { Text(if (vm.isServerMode()) L10n.text("btn_stop_server", language) else L10n.text("btn_server", language)) }
                 Spacer(Modifier.size(4.dp))
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.CONNECTING) {
                     OutlinedButton(onClick = { vm.disconnect() }) {
                         Icon(Icons.Filled.Close, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
-                        Text("断开")
+                        Text(L10n.text("btn_disconnect", language))
                     }
                 }
             }
@@ -158,17 +158,17 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Bluetooth, null, tint = Color(0xFFFFC107))
                     Spacer(Modifier.size(10.dp))
-                    Text("蓝牙未开启，点击右侧按钮开启", color = Color(0xFFE0C090), fontSize = 13.sp)
+                    Text(L10n.text("devices_bt_off", language), color = Color(0xFFE0C090), fontSize = 13.sp)
                     Spacer(Modifier.weight(1f))
                     OutlinedButton(onClick = {
                         enableBtLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-                    }) { Text("开启") }
+                    }) { Text(L10n.text("btn_enable", language)) }
                 }
             }
         }
 
         Spacer(Modifier.height(8.dp))
-        SectionCard(title = "手动直连") {
+        SectionCard(title = L10n.text("devices_manual", language)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = manualMac,
@@ -179,14 +179,14 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
                     ),
-                    placeholder = { Text("输入 MAC，如 3C:26:BE:AF:C1:D2", color = Color(0xFF555555), fontSize = 12.sp) },
+                    placeholder = { Text(L10n.text("devices_manual_hint", language), color = Color(0xFF555555), fontSize = 12.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { doManualConnect() }),
                 )
                 Spacer(Modifier.size(10.dp))
-                DarkButton("直连", onClick = { doManualConnect() })
+                DarkButton(L10n.text("btn_connect", language), onClick = { doManualConnect() })
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -194,13 +194,13 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             value = search,
             onValueChange = { search = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("搜索设备名 / MAC / 别名", color = Color(0xFF555555), fontSize = 12.sp) },
+            placeholder = { Text(L10n.text("devices_search", language), color = Color(0xFF555555), fontSize = 12.sp) },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF888888), modifier = Modifier.size(18.dp)) },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
         )
         Spacer(Modifier.height(8.dp))
-        Text("设备列表（${filteredDevices.size}）", color = Color(0xFF9AA0A6), fontSize = 13.sp)
+        Text(L10n.text("devices_list", language) + "（${filteredDevices.size}）", color = Color(0xFF9AA0A6), fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
 
         if (filteredDevices.isEmpty()) {
@@ -208,7 +208,7 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.BluetoothSearching, null, tint = Color(0xFF444444), modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text(if (scanning) "正在扫描附近设备…" else "点击右上角扫描开始搜索", color = Color(0xFF666666), fontSize = 13.sp)
+                    Text(if (scanning) L10n.text("devices_scanning", language) else L10n.text("devices_idle", language), color = Color(0xFF666666), fontSize = 13.sp)
                 }
             }
         } else {
@@ -232,12 +232,12 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             AlertDialog(
                 containerColor = Color(0xFF1C1C1C),
                 onDismissRequest = { aliasTarget = null },
-                title = { Text("设备别名", color = Color.White) },
+                title = { Text(L10n.text("devices_alias_title", language), color = Color.White) },
                 text = {
                     OutlinedTextField(
                         value = aliasDraft,
                         onValueChange = { aliasDraft = it },
-                        label = { Text("备注名称") },
+                        label = { Text(L10n.text("devices_alias_label", language)) },
                         singleLine = true,
                     )
                 },
@@ -245,9 +245,9 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
                     TextButton(onClick = {
                         SettingsRepo.setFavorite(target.address, aliasDraft.trim().ifEmpty { target.name })
                         aliasTarget = null
-                    }) { Text("保存", color = Color(0xFF3DDC84)) }
+                    }) { Text(L10n.text("btn_save", language), color = Color(0xFF3DDC84)) }
                 },
-                dismissButton = { TextButton(onClick = { aliasTarget = null }) { Text("取消", color = Color(0xFFAAAAAA)) } },
+                dismissButton = { TextButton(onClick = { aliasTarget = null }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
             )
         }
     }
@@ -263,6 +263,7 @@ private fun DeviceRow(
     onToggleFavorite: () -> Unit,
     onRename: () -> Unit,
 ) {
+    val language by SettingsRepo.language.collectAsState()
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
@@ -280,18 +281,18 @@ private fun DeviceRow(
             IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
                 Icon(
                     if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    contentDescription = if (favorite) "取消收藏" else "收藏",
+                    contentDescription = if (favorite) L10n.text("cd_unfavorite", language) else L10n.text("cd_favorite", language),
                     tint = if (favorite) Color(0xFFFFC107) else Color(0xFF777777),
                     modifier = Modifier.size(18.dp),
                 )
             }
             IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.Edit, "设置别名", tint = Color(0xFF888888), modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Edit, L10n.text("cd_alias", language), tint = Color(0xFF888888), modifier = Modifier.size(16.dp))
             }
             TypeChip(dev.transport)
             if (dev.bonded) {
                 Spacer(Modifier.size(6.dp))
-                Text("已配对", color = Color(0xFF3DDC84), fontSize = 11.sp)
+                Text(L10n.text("devices_bonded", language), color = Color(0xFF3DDC84), fontSize = 11.sp)
             }
             if (dev.rssi != 0) {
                 Spacer(Modifier.size(8.dp))
@@ -303,10 +304,11 @@ private fun DeviceRow(
 
 @Composable
 private fun TypeChip(type: TransportType) {
+    val language by SettingsRepo.language.collectAsState()
     val (text, color) = when (type) {
-        TransportType.CLASSIC -> "经典" to Color(0xFF66B6FF)
+        TransportType.CLASSIC -> L10n.text("type_classic", language) to Color(0xFF66B6FF)
         TransportType.BLE -> "BLE" to Color(0xFF3DDC84)
-        TransportType.UNKNOWN -> "未知" to Color(0xFF888888)
+        TransportType.UNKNOWN -> L10n.text("type_unknown", language) to Color(0xFF888888)
     }
     Box(
         Modifier

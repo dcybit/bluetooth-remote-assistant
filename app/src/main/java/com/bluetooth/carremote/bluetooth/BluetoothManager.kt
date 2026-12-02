@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.bluetooth.carremote.data.BleDeviceInfo
 import com.bluetooth.carremote.data.ConnectionState
+import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.data.TransportType
 import kotlinx.coroutines.CoroutineScope
@@ -330,12 +331,14 @@ object BluetoothManager : TransportCallback {
         reconnectAddress = null
         disconnectTransport()
         pendingAddress = null
-        _connectedName.value = "SPP 服务端"
+        _connectedName.value = L10n.text("state_server", SettingsRepo.language.value)
         currentTransport = ClassicServerTransport(a, this)
         currentTransport?.connect("")
     }
 
     fun stopServer() = disconnect()
+
+    fun isServerMode(): Boolean = currentTransport is ClassicServerTransport
 
     private fun cancelReconnect() {
         reconnectJob?.cancel()

@@ -26,4 +26,5 @@ class BluetoothViewModel : ViewModel() {
     fun disconnect() = BluetoothManager.disconnect()
     fun startServer() = BluetoothManager.startServer()
     fun stopServer() = BluetoothManager.stopServer()
+    fun isServerMode(): Boolean = BluetoothManager.isServerMode()
 }

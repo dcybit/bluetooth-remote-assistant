@@ -15,8 +15,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -34,12 +36,15 @@ object UpdateRepository {
     )
 
     suspend fun latest(): Info = withContext(Dispatchers.IO) {
-        val commit = getJson("/repos/$OWNER/$REPO/commits?per_page=1")
-        val detail = commit.getJSONObject("commit")
+        // /commits 返回 JSON 数组（非对象），必须用 JSONArray 解析
+        val arr = getJsonArray("/repos/$OWNER/$REPO/commits?per_page=1")
+        val commit = arr.optJSONObject(0) ?: throw IOException("empty commit list")
+        val detail = commit.optJSONObject("commit") ?: throw IOException("missing commit detail")
         Info(
-            sha = commit.getString("sha"),
-            message = detail.getString("message").lineSequence().first().ifBlank { "无提交说明" },
-            date = detail.getJSONObject("committer").getString("date").take(10),
+            sha = commit.optString("sha"),
+            message = detail.optString("message").lineSequence().firstOrNull().orEmpty()
+                .ifBlank { "No commit message" },
+            date = detail.optJSONObject("committer")?.optString("date")?.take(10).orEmpty(),
             apkUrl = runCatching { latestReleaseApk() }.getOrNull(),
         )
     }
@@ -55,12 +60,12 @@ object UpdateRepository {
             setRequestProperty("User-Agent", "BluetoothRemoteAssistant")
         }
         try {
-            if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+            if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
             conn.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
         } finally {
             conn.disconnect()
         }
-        if (file.length() < 10_000) error("APK 文件不完整")
+        if (file.length() < 10_000) throw IOException("incomplete APK")
         file
     }
 
@@ -81,7 +86,7 @@ object UpdateRepository {
     }
 
     private fun latestReleaseApk(): String? {
-        val release = getJson("/repos/$OWNER/$REPO/releases/latest")
+        val release = getJsonObject("/repos/$OWNER/$REPO/releases/latest")
         val assets = release.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
@@ -92,7 +97,11 @@ object UpdateRepository {
         return null
     }
 
-    private fun getJson(path: String): JSONObject {
+    private fun getJsonObject(path: String): JSONObject = JSONObject(httpGet(path))
+    private fun getJsonArray(path: String): JSONArray = JSONArray(httpGet(path))
+
+    /** 统一 GET：网络失败抛 IOException，HTTP 非 2xx 抛带状态码与摘要的 IOException */
+    private fun httpGet(path: String): String {
         val conn = (URL("https://api.github.com$path").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
@@ -100,12 +109,12 @@ object UpdateRepository {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "BluetoothRemoteAssistant")
         }
-        try {
+        return try {
             val code = conn.responseCode
-            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                .bufferedReader().use { it.readText() }
-            if (code !in 200..299) error("GitHub API 返回 $code：${body.take(120)}")
-            return JSONObject(body)
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IOException("HTTP $code${if (body.isNotBlank()) "：${body.take(120)}" else ""}")
+            body
         } finally {
             conn.disconnect()
         }

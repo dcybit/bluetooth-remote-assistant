@@ -70,9 +70,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.bluetooth.carremote.data.ControlComponent
 import com.bluetooth.carremote.data.ControlKind
+import com.bluetooth.carremote.data.L10n
 import com.bluetooth.carremote.data.MacroRepo
 import com.bluetooth.carremote.data.ProfileRepo
 import com.bluetooth.carremote.data.RemoteProfile
+import com.bluetooth.carremote.data.SettingsRepo
 import com.bluetooth.carremote.ui.AppUiState
 import com.bluetooth.carremote.ui.common.ConnectionBadge
 import com.bluetooth.carremote.ui.common.DarkButton
@@ -98,6 +100,7 @@ fun RemoteScreen(nav: NavController) {
     val recording by vm.recording.collectAsState()
     val recordCount by vm.recordCount.collectAsState()
     val toast by vm.toast.collectAsState()
+    val language by SettingsRepo.language.collectAsState()
 
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -172,7 +175,7 @@ fun RemoteScreen(nav: NavController) {
                 onCustom = { landscape ->
                     val p = RemoteProfile(
                         id = ProfileRepo.newId(),
-                        name = if (landscape) "自定义横屏" else "自定义竖屏",
+                        name = if (landscape) L10n.text("remote_custom_h", language) else L10n.text("remote_custom_v", language),
                         landscape = landscape,
                     )
                     ProfileRepo.save(p)
@@ -186,7 +189,7 @@ fun RemoteScreen(nav: NavController) {
                     val ids = selectedIds.takeIf { it.isNotEmpty() }
                     val count = ids?.size ?: profiles.size
                     clipboard.setText(AnnotatedString(ProfileRepo.exportJson(ids)))
-                    Toast.makeText(context, "已复制 ${count} 套配置为 JSON", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, String.format(L10n.text("remote_exported", language), count), Toast.LENGTH_SHORT).show()
                 },
                 onImport = {
                     importDraft = clipboard.getText()?.toString().orEmpty()
@@ -267,16 +270,16 @@ fun RemoteScreen(nav: NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showMacroDialog = false; macroAddTarget = null },
-            title = { Text("保存宏", color = Color.White) },
+            title = { Text(L10n.text("remote_save_macro", language), color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = macroName,
                         onValueChange = { macroName = it },
-                        label = { Text("宏名称") },
+                        label = { Text(L10n.text("remote_macro_name", language)) },
                         singleLine = true,
                     )
-                    Text("将自动作为宏按钮添加到当前配置", color = Color(0xFF888888), fontSize = 12.sp)
+                    Text(L10n.text("remote_macro_hint", language), color = Color(0xFF888888), fontSize = 12.sp)
                 }
             },
             confirmButton = {
@@ -301,7 +304,7 @@ fun RemoteScreen(nav: NavController) {
                     showMacroDialog = false
                     macroName = ""
                     macroAddTarget = null
-                }) { Text("保存", color = ACCENT) }
+                }) { Text(L10n.text("remote_save", language), color = ACCENT) }
             },
             dismissButton = {
                 Row {
@@ -310,9 +313,9 @@ fun RemoteScreen(nav: NavController) {
                         showMacroDialog = false
                         macroName = ""
                         macroAddTarget = null
-                    }) { Text("不保存", color = Color(0xFFFF6E6E)) }
+                    }) { Text(L10n.text("remote_not_save", language), color = Color(0xFFFF6E6E)) }
                     TextButton(onClick = { showMacroDialog = false; macroAddTarget = null }) {
-                        Text("取消", color = Color(0xFF888888))
+                        Text(L10n.text("btn_cancel", language), color = Color(0xFF888888))
                     }
                 }
             },
@@ -324,24 +327,24 @@ fun RemoteScreen(nav: NavController) {
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { menuTarget = null },
             title = { Text(p.name, color = Color.White) },
-            text = { Text("选择要执行的操作", color = Color(0xFFAAAAAA), fontSize = 13.sp) },
+            text = { Text(L10n.text("remote_choose_op", language), color = Color(0xFFAAAAAA), fontSize = 13.sp) },
             confirmButton = {
                 TextButton(onClick = { menuTarget = null; editing = p; page = RemotePage.EDITOR }) {
-                    Text("编辑", color = ACCENT)
+                    Text(L10n.text("btn_edit", language), color = ACCENT)
                 }
             },
             dismissButton = {
                 Row {
                     if (!p.builtin) {
                         TextButton(onClick = { ProfileRepo.delete(p.id); menuTarget = null }) {
-                            Text("删除", color = Color(0xFFE57373))
+                            Text(L10n.text("btn_delete", language), color = Color(0xFFE57373))
                         }
                     }
                     TextButton(onClick = {
                         renameText = p.name
                         renameTarget = p
                         menuTarget = null
-                    }) { Text("重命名", color = Color(0xFFCCCCCC)) }
+                    }) { Text(L10n.text("btn_rename", language), color = Color(0xFFCCCCCC)) }
                 }
             },
         )
@@ -351,7 +354,7 @@ fun RemoteScreen(nav: NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { renameTarget = null },
-            title = { Text("重命名配置", color = Color.White) },
+            title = { Text(L10n.text("remote_rename_cfg", language), color = Color.White) },
             text = {
                 OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true)
             },
@@ -361,9 +364,9 @@ fun RemoteScreen(nav: NavController) {
                     ProfileRepo.save(p.copy(name = name))
                     if (editing?.id == p.id) editing = p.copy(name = name)
                     renameTarget = null
-                }) { Text("确定", color = ACCENT) }
+                }) { Text(L10n.text("btn_ok", language), color = ACCENT) }
             },
-            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("取消", color = Color(0xFF888888)) } },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text(L10n.text("btn_cancel", language), color = Color(0xFF888888)) } },
         )
     }
 
@@ -371,13 +374,13 @@ fun RemoteScreen(nav: NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showImportDialog = false },
-            title = { Text("导入遥控配置", color = Color.White) },
+            title = { Text(L10n.text("remote_import_title", language), color = Color.White) },
             text = {
                 Column {
                     val previewCount = ProfileRepo.countImport(importDraft)
                     Text(
-                        if (previewCount > 0) "检测到 ${previewCount} 套配置，导入后将追加到列表"
-                        else "已读取剪贴板；若无内容，请粘贴之前导出的配置 JSON",
+                        if (previewCount > 0) L10n.text("remote_import_preview", language) + " $previewCount" + L10n.text("remote_import_preview2", language)
+                        else L10n.text("remote_import_empty", language),
                         color = if (previewCount > 0) ACCENT else Color(0xFF888888),
                         fontSize = 11.sp,
                     )
@@ -388,11 +391,11 @@ fun RemoteScreen(nav: NavController) {
             confirmButton = {
                 TextButton(onClick = {
                     val count = runCatching { ProfileRepo.importJson(importDraft) }.getOrDefault(0)
-                    Toast.makeText(context, if (count > 0) "已导入 $count 套配置" else "导入失败", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (count > 0) String.format(L10n.text("remote_imported_toast", language), count) else L10n.text("remote_import_fail", language), Toast.LENGTH_SHORT).show()
                     showImportDialog = false
-                }) { Text("导入", color = ACCENT) }
+                }) { Text(L10n.text("btn_import", language), color = ACCENT) }
             },
-            dismissButton = { TextButton(onClick = { showImportDialog = false }) { Text("取消", color = Color(0xFF888888)) } },
+            dismissButton = { TextButton(onClick = { showImportDialog = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFF888888)) } },
         )
     }
 
@@ -400,20 +403,20 @@ fun RemoteScreen(nav: NavController) {
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("删除配置", color = Color.White) },
-            text = { Text("确定删除选中的 ${selectedIds.size} 套配置？此操作不可撤销。", color = Color(0xFFCCCCCC)) },
+            title = { Text(L10n.text("remote_delete_cfg", language), color = Color.White) },
+            text = { Text(L10n.text("remote_delete_confirm", language) + " ${selectedIds.size} " + L10n.text("remote_delete_confirm2", language), color = Color(0xFFCCCCCC)) },
             confirmButton = {
                 TextButton(onClick = {
                     ProfileRepo.deleteMany(selectedIds)
                     if (activeId in selectedIds) activeId = null
                     if (editing?.id in selectedIds) editing = null
-                    Toast.makeText(context, "已删除 ${selectedIds.size} 套配置", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, String.format(L10n.text("remote_deleted_toast", language), selectedIds.size), Toast.LENGTH_SHORT).show()
                     manageMode = false
                     selectedIds = emptySet()
                     showDeleteConfirm = false
-                }) { Text("删除", color = Color(0xFFFF6E6E)) }
+                }) { Text(L10n.text("btn_delete", language), color = Color(0xFFFF6E6E)) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("取消", color = Color(0xFF888888)) } },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFF888888)) } },
         )
     }
 }
@@ -439,17 +442,18 @@ private fun RemoteListPage(
     onSelectAll: () -> Unit,
     onDeleteSelected: () -> Unit,
 ) {
+    val language by SettingsRepo.language.collectAsState()
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("遥控器", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(L10n.text("title_remote", language), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(12.dp))
             ConnectionBadge(state, connectedName)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onToggleManage) {
-                Text(if (manageMode) "完成" else "管理", color = if (manageMode) ACCENT else Color(0xFFAAAAAA))
+                Text(if (manageMode) L10n.text("btn_done", language) else L10n.text("btn_manage", language), color = if (manageMode) ACCENT else Color(0xFFAAAAAA))
             }
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
@@ -480,17 +484,17 @@ private fun RemoteListPage(
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2C2C2C)))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onExport) {
-                            Text("导出配置", color = ACCENT, fontSize = 13.sp)
+                            Text(L10n.text("remote_export", language), color = ACCENT, fontSize = 13.sp)
                         }
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            if (selectedIds.isEmpty()) "未选择时导出全部" else "导出选中 ${selectedIds.size} 套",
+                            if (selectedIds.isEmpty()) L10n.text("remote_export_all", language) else "${L10n.text("remote_export", language)} ${selectedIds.size} ${L10n.text("unit_profiles", language)}",
                             color = Color(0xFF777777),
                             fontSize = 11.sp,
                         )
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = onImport) {
-                            Text("导入配置", color = ACCENT, fontSize = 13.sp)
+                            Text(L10n.text("remote_import", language), color = ACCENT, fontSize = 13.sp)
                         }
                     }
                 }
@@ -500,17 +504,17 @@ private fun RemoteListPage(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { ModeTitle("竖屏模式", "默认竖屏，进入后隐藏导航栏") }
+            item { ModeTitle(L10n.text("remote_vertical", language), L10n.text("remote_vertical_desc", language)) }
             items(profiles.filter { !it.landscape }, key = { it.id }) { p ->
                 ProfileRow(p, onOpen, onEdit, onLongPress, manageMode, selectedIds.contains(p.id), onToggleSelect)
             }
-            item { AddRow("自定义 +", "新建竖屏遥控配置") { onCustom(false) } }
+            item { AddRow(L10n.text("remote_new_v", language), L10n.text("remote_new_v_desc", language)) { onCustom(false) } }
 
-            item { Spacer(Modifier.height(10.dp)); ModeTitle("横屏模式", "进入后自动横屏，隐藏导航栏（沉浸式）") }
+            item { Spacer(Modifier.height(10.dp)); ModeTitle(L10n.text("remote_landscape", language), L10n.text("remote_landscape_desc", language)) }
             items(profiles.filter { it.landscape }, key = { it.id }) { p ->
                 ProfileRow(p, onOpen, onEdit, onLongPress, manageMode, selectedIds.contains(p.id), onToggleSelect)
             }
-            item { AddRow("自定义 +", "新建横屏遥控配置") { onCustom(true) } }
+            item { AddRow(L10n.text("remote_new_h", language), L10n.text("remote_new_h_desc", language)) { onCustom(true) } }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -674,12 +678,13 @@ private fun EditorPage(
     var configTarget by remember { mutableStateOf<ControlComponent?>(null) }
     var pendingPos by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var showKindPicker by remember { mutableStateOf(false) }
+    val language by SettingsRepo.language.collectAsState()
 
     fun addComponent(kind: ControlKind, x: Float, y: Float) {
         val c = ControlComponent(
             id = ProfileRepo.newIdForComponent(),
             kind = kind,
-            label = kind.label,
+            label = L10n.controlKindLabel(kind, language),
             cmd = when (kind) {
                 ControlKind.BUTTON -> "F"
                 ControlKind.TOGGLE -> "ON"
@@ -720,13 +725,13 @@ private fun EditorPage(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable { onRename() },
                 )
-                Text("组件可拖拽移动，轻触组件可配置", color = Color(0xFF666666), fontSize = 11.sp)
+                Text(L10n.text("remote_editor_hint", language), color = Color(0xFF666666), fontSize = 11.sp)
             }
             // 组件菜单放进工具栏，避免悬浮按钮遮挡画布左上角、拦截该区域组件的拖动
             IconButton(onClick = { drawer = !drawer }) {
                 Icon(Icons.Filled.Menu, "组件菜单", tint = Color(0xFFAAAAAA))
             }
-            DarkButton("保存", onClick = onSave)
+            DarkButton(L10n.text("btn_save", language), onClick = onSave)
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = "设置", tint = Color(0xFFCCCCCC))
             }
@@ -755,13 +760,13 @@ private fun EditorPage(
                             .padding(12.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("组件", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(L10n.text("remote_components_drawer", language), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { drawer = false }) { Text("收起", color = ACCENT) }
+                            TextButton(onClick = { drawer = false }) { Text(L10n.text("btn_collapse", language), color = ACCENT) }
                         }
                         HorizontalDivider(color = Color(0xFF262626))
                         Spacer(Modifier.height(6.dp))
-                        Text("添加组件", color = Color(0xFF888888), fontSize = 11.sp)
+                        Text(L10n.text("remote_add_component", language), color = Color(0xFF888888), fontSize = 11.sp)
                         ControlKind.entries.forEach { k ->
                             Row(
                                 Modifier.fillMaxWidth()
@@ -772,13 +777,13 @@ private fun EditorPage(
                             ) {
                                 Icon(Icons.Filled.Add, null, tint = ACCENT, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text(k.label, color = Color(0xFFDDDDDD), fontSize = 13.sp)
+                                Text(L10n.controlKindLabel(k, language), color = Color(0xFFDDDDDD), fontSize = 13.sp)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         HorizontalDivider(color = Color(0xFF262626))
                         Spacer(Modifier.height(6.dp))
-                        Text("已有组件（${profile.components.size}）", color = Color(0xFF888888), fontSize = 11.sp)
+                        Text(L10n.text("remote_existing", language) + "（${profile.components.size}）", color = Color(0xFF888888), fontSize = 11.sp)
                         profile.components.forEach { c ->
                             Row(
                                 Modifier.fillMaxWidth()
@@ -788,7 +793,7 @@ private fun EditorPage(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    c.label.ifEmpty { c.kind.label },
+                                    c.label.ifEmpty { L10n.controlKindLabel(c.kind, language) },
                                     color = Color(0xFFDDDDDD), fontSize = 13.sp, modifier = Modifier.weight(1f),
                                 )
                                 IconButton(
@@ -818,7 +823,7 @@ private fun EditorPage(
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { showKindPicker = false },
-            title = { Text("添加组件", color = Color.White) },
+            title = { Text(L10n.text("remote_add_component_title", language), color = Color.White) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     ControlKind.entries.forEach { k ->
@@ -833,13 +838,13 @@ private fun EditorPage(
                                 .padding(vertical = 10.dp, horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(k.label, color = Color(0xFFDDDDDD), fontSize = 14.sp)
+                            Text(L10n.controlKindLabel(k, language), color = Color(0xFFDDDDDD), fontSize = 14.sp)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showKindPicker = false }) { Text("取消", color = Color(0xFF888888)) }
+                TextButton(onClick = { showKindPicker = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFF888888)) }
             },
         )
     }
@@ -883,11 +888,12 @@ private fun ComponentConfigDialog(
     var deadzone by remember { mutableStateOf(c.deadzone.toFloat()) }
     var rateMs by remember { mutableStateOf(c.rateMs.toFloat()) }
     var fixed by remember { mutableStateOf(c.fixed) }
+    val language by SettingsRepo.language.collectAsState()
 
     AlertDialog(
         containerColor = Color(0xFF1C1C1C),
         onDismissRequest = onDismiss,
-        title = { Text("${c.kind.label} 配置", color = Color.White) },
+        title = { Text(String.format(L10n.text("cfg_config", language), L10n.controlKindLabel(c.kind, language)), color = Color.White) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
@@ -895,15 +901,15 @@ private fun ComponentConfigDialog(
                 ComponentSpecCard(c.kind)
 
                 OutlinedTextField(value = label, onValueChange = { label = it.take(MAX_LABEL_LENGTH) },
-                    label = { Text("显示名称", color = Color(0xFFAAAAAA)) },
-                    supportingText = { Text("${label.length}/$MAX_LABEL_LENGTH 个字符（除空格外 ≤8 个显示一行；9~16 个按奇偶均分两行，每行最多 8 个）", color = Color(0xFF777777), fontSize = 11.sp) },
+                    label = { Text(L10n.text("cmp_label", language), color = Color(0xFFAAAAAA)) },
+                    supportingText = { Text(String.format(L10n.text("cfg_label_hint", language), label.length, MAX_LABEL_LENGTH), color = Color(0xFF777777), fontSize = 11.sp) },
                     singleLine = true)
 
                 if (c.kind == ControlKind.MACRO) {
                     // 宏组件
-                    Text("绑定宏（点击下方宏即执行其录制的所有步骤）", color = Color(0xFFAAAAAA), fontSize = 12.sp)
+                    Text(L10n.text("cmp_bind_macro", language), color = Color(0xFFAAAAAA), fontSize = 12.sp)
                     if (macros.isEmpty()) {
-                        Text("暂无宏，请先在遥控页录制。", color = Color(0xFF666666), fontSize = 12.sp)
+                        Text(L10n.text("cmp_no_macro", language), color = Color(0xFF666666), fontSize = 12.sp)
                     } else {
                         macros.forEach { m ->
                             Row(
@@ -917,12 +923,12 @@ private fun ComponentConfigDialog(
                                 Spacer(Modifier.width(10.dp))
                                 Text(m.name, color = if (selected) Color.White else Color(0xFFCCCCCC),
                                     fontSize = 14.sp, modifier = Modifier.weight(1f))
-                                Text("${m.steps.size}步", color = Color(0xFF777777), fontSize = 11.sp)
+                                Text("${m.steps.size}${L10n.text("remote_steps", language)}", color = Color(0xFF777777), fontSize = 11.sp)
                             }
                         }
                         if (macroId != null) Row(Modifier.fillMaxWidth()) {
                             TextButton(onClick = { macroId = null }) {
-                                Text("取消绑定", color = Color(0xFFE57373))
+                                Text(L10n.text("cmp_unbind", language), color = Color(0xFFE57373))
                             }
                         }
                     }
@@ -930,20 +936,20 @@ private fun ComponentConfigDialog(
                     // 指令输入
                     OutlinedTextField(
                         value = cmd, onValueChange = { cmd = it }, singleLine = true,
-                        label = { Text("指令模板", color = Color(0xFFAAAAAA)) },
-                        supportingText = { Text(cmdHintFor(c.kind), color = Color(0xFF777777), fontSize = 11.sp) },
+                        label = { Text(L10n.text("cmp_cmd_template", language), color = Color(0xFFAAAAAA)) },
+                        supportingText = { Text(cmdHintFor(c.kind, language), color = Color(0xFF777777), fontSize = 11.sp) },
                     )
                     if (c.kind == ControlKind.BUTTON || c.kind == ControlKind.TOGGLE) {
                         OutlinedTextField(
                             value = cmdLong, onValueChange = { cmdLong = it }, singleLine = true,
-                            label = { Text(if (c.kind == ControlKind.BUTTON) "长按指令（可留空）" else "关闭指令（toggle 关闭时发送）", color = Color(0xFFAAAAAA)) },
+                            label = { Text(if (c.kind == ControlKind.BUTTON) L10n.text("cmp_long_cmd", language) else L10n.text("cmp_toggle_off_cmd", language), color = Color(0xFFAAAAAA)) },
                         )
                     }
                 }
 
                 // 摇杆死区 + 固定模式（仅 360° 摇杆）
                 if (c.kind == ControlKind.JOYSTICK) {
-                    Text("摇杆死区：${deadzone.toInt()} dp  （手指距中心 ≤ 此距离时一律视为 0,0）",
+                    Text(String.format(L10n.text("cfg_deadzone", language), deadzone.toInt()),
                         color = Color(0xFFAAAAAA), fontSize = 12.sp)
                     androidx.compose.material3.Slider(value = deadzone,
                         onValueChange = { deadzone = it }, valueRange = 0f..40f, steps = 8)
@@ -954,10 +960,10 @@ private fun ComponentConfigDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                         Column {
-                            Text("固定摇杆（关闭瞬移跟随）", color = Color.White, fontSize = 13.sp)
+                            Text(L10n.text("cfg_fixed", language), color = Color.White, fontSize = 13.sp)
                             Text(
-                                if (fixed) "开启：圆心固定在组件原处，手指在圆内拖动把手"
-                                else "关闭：手指按下时整个摇杆瞬移到手指处，松手后回到原处",
+                                if (fixed) L10n.text("cfg_fixed_on", language)
+                                else L10n.text("cfg_fixed_off", language),
                                 color = Color(0xFF777777), fontSize = 11.sp
                             )
                         }
@@ -968,13 +974,13 @@ private fun ComponentConfigDialog(
                 if (c.kind == ControlKind.JOYSTICK ||
                     c.kind == ControlKind.SLIDER_H || c.kind == ControlKind.SLIDER_V ||
                     c.kind == ControlKind.SPRING_H || c.kind == ControlKind.SPRING_V) {
-                    Text("发送节流间隔：${rateMs.toInt()} ms（两个发送指令之间至少等待这么久）",
+                    Text(String.format(L10n.text("cfg_rate", language), rateMs.toInt()),
                         color = Color(0xFFAAAAAA), fontSize = 12.sp)
                     androidx.compose.material3.Slider(value = rateMs,
                         onValueChange = { rateMs = it }, valueRange = 20f..300f, steps = 13)
                 }
 
-                Text("组件尺寸（= 触摸触发区域 = 视觉显示大小）：${size.toInt()} dp", color = Color(0xFFAAAAAA), fontSize = 12.sp)
+                Text(String.format(L10n.text("cfg_size", language), size.toInt()), color = Color(0xFFAAAAAA), fontSize = 12.sp)
                 androidx.compose.material3.Slider(value = size,
                     onValueChange = { size = it }, valueRange = 48f..260f)
             }
@@ -990,12 +996,12 @@ private fun ComponentConfigDialog(
                         fixed = fixed,
                     )
                 )
-            }) { Text("保存", color = ACCENT) }
+            }) { Text(L10n.text("btn_save", language), color = ACCENT) }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onDelete) { Text("删除", color = Color(0xFFE57373)) }
-                TextButton(onClick = onDismiss) { Text("取消", color = Color(0xFF888888)) }
+                TextButton(onClick = onDelete) { Text(L10n.text("btn_delete", language), color = Color(0xFFE57373)) }
+                TextButton(onClick = onDismiss) { Text(L10n.text("btn_cancel", language), color = Color(0xFF888888)) }
             }
         },
     )
@@ -1004,39 +1010,16 @@ private fun ComponentConfigDialog(
 /** 每种组件的"操作 ↔ 发送信息"关系说明卡片 */
 @Composable
 private fun ComponentSpecCard(kind: ControlKind) {
+    val language by SettingsRepo.language.collectAsState()
     val (title, body) = when (kind) {
-        ControlKind.BUTTON -> "按钮" to
-                "按下立即发送一次指令。模板 {cmd}。"
-        ControlKind.TOGGLE -> "开关" to
-                "点击切换开/关状态。开 → 发送 {cmd}；关 → 发送 {cmdLong}。"
-        ControlKind.JOYSTICK -> "摇杆（360°）" to
-                "手指在组件范围内任意方向拖动即实时发送 {x} {y}。\n" +
-                "· 原点（中心）发送 0,0\n" +
-                "· 拖到边缘 {x}/{y} 按比例发送 ±100\n" +
-                "· 指令模板示例：J,{x},{y}\n" +
-                "· 组件 size 越大 → 可拖动范围越大，但输出仍是 -100 ~ 100\n" +
-                "· 松手自动归零"
-        ControlKind.SLIDER_H -> "横向拖动条（递增 0→100）" to
-                "在组件范围内左右拖动。\n" +
-                "· 左端 = 0，右端 = 100，线性比例\n" +
-                "· 指令模板示例：S,{v}\n" +
-                "· 组件 size 不影响输出值"
-        ControlKind.SLIDER_V -> "竖向拖动条（递增 0→100）" to
-                "在组件范围内上下拖动。\n" +
-                "· 下端 = 0，上端 = 100，线性比例\n" +
-                "· 指令模板示例：S,{v}"
-        ControlKind.SPRING_H -> "横向回中摇杆（对称 -100 ↔ 100）" to
-                "在组件范围内左右拖动。\n" +
-                "· 中心 = 0；向右拉 → +100；向左拉 → -100\n" +
-                "· 松手自动发送 0（回中）\n" +
-                "· 指令模板示例：L,{v}"
-        ControlKind.SPRING_V -> "竖向回中摇杆（对称 -100 ↔ 100）" to
-                "在组件范围内上下拖动。\n" +
-                "· 中心 = 0；向上拉 → +100；向下拉 → -100\n" +
-                "· 松手自动发送 0（回中）"
-        ControlKind.MACRO -> "宏按钮" to
-                "点击即执行绑定宏。宏由遥控页的\"宏录制\"按钮录制生成，\n" +
-                "录制时所有发出的指令被依次记录为宏步骤。"
+        ControlKind.BUTTON -> L10n.text("spec_button_t", language) to L10n.text("spec_button_b", language)
+        ControlKind.TOGGLE -> L10n.text("spec_toggle_t", language) to L10n.text("spec_toggle_b", language)
+        ControlKind.JOYSTICK -> L10n.text("spec_joystick_t", language) to L10n.text("spec_joystick_b", language)
+        ControlKind.SLIDER_H -> L10n.text("spec_sliderh_t", language) to L10n.text("spec_sliderh_b", language)
+        ControlKind.SLIDER_V -> L10n.text("spec_sliderv_t", language) to L10n.text("spec_sliderv_b", language)
+        ControlKind.SPRING_H -> L10n.text("spec_springh_t", language) to L10n.text("spec_springh_b", language)
+        ControlKind.SPRING_V -> L10n.text("spec_springv_t", language) to L10n.text("spec_springv_b", language)
+        ControlKind.MACRO -> L10n.text("spec_macro_t", language) to L10n.text("spec_macro_b", language)
     }
 
     Box(
@@ -1052,11 +1035,11 @@ private fun ComponentSpecCard(kind: ControlKind) {
     }
 }
 
-private fun cmdHintFor(kind: ControlKind): String = when (kind) {
-    ControlKind.JOYSTICK -> "可用 {x} {y} 占位（-100~100），默认 \"J,{x},{y}\""
-    ControlKind.SLIDER_H, ControlKind.SLIDER_V -> "可用 {v} 占位（0~100），默认 \"S,{v}\""
-    ControlKind.SPRING_H, ControlKind.SPRING_V -> "可用 {v} 占位（-100~100），默认 \"P,{v}\""
-    else -> "直接写要发送的字符串"
+private fun cmdHintFor(kind: ControlKind, language: String): String = when (kind) {
+    ControlKind.JOYSTICK -> L10n.text("hint_joystick", language)
+    ControlKind.SLIDER_H, ControlKind.SLIDER_V -> L10n.text("hint_slider", language)
+    ControlKind.SPRING_H, ControlKind.SPRING_V -> L10n.text("hint_spring", language)
+    else -> L10n.text("hint_button", language)
 }
 
 /* ---------------- 工具 ---------------- */
