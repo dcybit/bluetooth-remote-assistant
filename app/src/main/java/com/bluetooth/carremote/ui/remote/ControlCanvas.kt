@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -170,22 +171,24 @@ fun ControlCanvas(
             val canvasDpW = w
             val canvasDpH = h
 
-            Box(Modifier.offset(x = oxDp, y = oyDp)) {
-                if (editable) {
-                    EditablePlacedComponent(
-                        c = c,
-                        selected = c.id == selectedId,
-                        canvasW = canvasDpW,
-                        canvasH = canvasDpH,
-                        onTap = { onTapComponent?.invoke(c) },
-                        onMoved = { nx, ny ->
-                            onMoveComponent?.invoke(c.id, nx, ny)
-                        },
-                    )
-                } else {
-                    ControlItemRuntime(c = c, onSend = onSend, onRunMacro = onRunMacro)
-                    if (c.id in gamepadInput.pressedComponents) {
-                        GamepadHighlightOverlay(c)
+            key(c.id) {
+                Box(Modifier.offset(x = oxDp, y = oyDp)) {
+                    if (editable) {
+                        EditablePlacedComponent(
+                            c = c,
+                            selected = c.id == selectedId,
+                            canvasW = canvasDpW,
+                            canvasH = canvasDpH,
+                            onTap = { onTapComponent?.invoke(c) },
+                            onMoved = { nx, ny ->
+                                onMoveComponent?.invoke(c.id, nx, ny)
+                            },
+                        )
+                    } else {
+                        ControlItemRuntime(c = c, onSend = onSend, onRunMacro = onRunMacro)
+                        if (c.id in gamepadInput.pressedComponents) {
+                            GamepadHighlightOverlay(c)
+                        }
                     }
                 }
             }
@@ -219,11 +222,14 @@ private fun EditablePlacedComponent(
     val latestTap by rememberUpdatedState(onTap)
     // pointerInput 协程不随重组重启，需持有最新 c，才能在拖动开始时取到当前真实位置
     val currentC by rememberUpdatedState(c)
+    // 画布尺寸与组件尺寸同样会被 pointerInput 闭包捕获，用 rememberUpdatedState 保证拖动时取到最新值，
+    // 避免配置对话框里改尺寸后仍按旧尺寸计算归一化坐标
+    val latestCanvasW by rememberUpdatedState(canvasW)
+    val latestCanvasH by rememberUpdatedState(canvasH)
     // 拖动基准(起点相对坐标) + 累计位移(dp)。必须放在 remember 的可变 holder 中：
     //  1) 重组不会重置 holder 字段；
     //  2) 同一帧内多次 onDrag 基于同一基准累加，避免闭包捕获旧 c 导致位移丢失、松手弹回。
     val ref = remember(c.id) { DragRef() }
-    val compSize = c.size.toFloat()
 
     Box(
         Modifier
@@ -242,8 +248,9 @@ private fun EditablePlacedComponent(
                         change.consume()
                         ref.accX += dragAmount.x / density.density
                         ref.accY += dragAmount.y / density.density
-                        val totalX = (canvasW - compSize).coerceAtLeast(0f)
-                        val totalY = (canvasH - compSize).coerceAtLeast(0f)
+                        val compSize = currentC.size.toFloat()
+                        val totalX = (latestCanvasW - compSize).coerceAtLeast(0f)
+                        val totalY = (latestCanvasH - compSize).coerceAtLeast(0f)
                         val nx = if (totalX > 0f) (ref.baseX + ref.accX / totalX).coerceIn(0f, 1f) else ref.baseX
                         val ny = if (totalY > 0f) (ref.baseY + ref.accY / totalY).coerceIn(0f, 1f) else ref.baseY
                         latestMove(nx, ny)
@@ -268,7 +275,7 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
     val language by SettingsRepo.language.collectAsState()
     val contentBg = when (c.kind) {
         ControlKind.SLIDER_H, ControlKind.SLIDER_V -> Color(0xFF1A1A1A)
-        ControlKind.SPRING_H, ControlKind.SPRING_V, ControlKind.TRIGGER_PAIR -> Color(0xFF1A1A1A)
+        ControlKind.SPRING_H, ControlKind.SPRING_V -> Color(0xFF1A1A1A)
         ControlKind.JOYSTICK -> Color(0xFF1F2A24)
         ControlKind.MACRO -> Color(0xFF2A1F3A)
         else -> Color(0xFF222222)
@@ -303,9 +310,6 @@ private fun StaticPreview(c: ControlComponent, selected: Boolean) {
                 LabelLines(c.label, L10n.text("cmp_toggle", language), Color(0xFFCCCCCC), c.size)
                 Text(L10n.text("cmp_off", language), color = DIM, fontSize = markSize(c.size, 0.75f))
             }
-            ControlKind.TRIGGER_PAIR -> SliderTrackPreview(
-                Modifier.fillMaxSize(), vertical = false, fromZero = false, markerPos = 0f,
-            )
         }
 
         if (selected) {
@@ -390,7 +394,6 @@ private fun ControlItemRuntime(c: ControlComponent, onSend: (String) -> Unit, on
         ControlKind.SPRING_H -> RuntimeSpring(c, vertical = false, onSend)
         ControlKind.SPRING_V -> RuntimeSpring(c, vertical = true, onSend)
         ControlKind.MACRO -> RuntimeMacroButton(c, onRunMacro)
-        ControlKind.TRIGGER_PAIR -> RuntimeSpring(c, vertical = false, onSend)
     }
 }
 
@@ -409,11 +412,12 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
     LaunchedEffect(pressed, c.cmd, c.cmdLong, c.rateMs) {
         if (!pressed) return@LaunchedEffect
         val cmdText = c.cmdLong.ifEmpty { c.cmd }
+        if (cmdText.isEmpty()) return@LaunchedEffect
         val rate = c.rateMs.coerceAtLeast(20L)
-        if (cmdText.isNotEmpty()) onSend(cmdText)
+        onSend(cmdText)
         while (isActive) {
             delay(rate)
-            if (cmdText.isNotEmpty()) onSend(cmdText)
+            onSend(cmdText)
         }
     }
 
@@ -450,14 +454,19 @@ private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
 @Composable
 private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
     val language by SettingsRepo.language.collectAsState()
-    var on by remember(c.id) { mutableStateOf(false) }
+    // 开关状态以 GamepadManager 为唯一来源：触摸点击与手柄按键都会更新它，
+    // 避免手柄切换后 UI 仍显示旧状态。
+    val gamepadInput by GamepadManager.activeInput.collectAsState()
+    val on = gamepadInput.toggleStates[c.id] ?: false
+    val currentOn by rememberUpdatedState(on)
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (on) Color(0xFF1F3A2A) else Color(0xFF222222))
             .pointerInput(c.id) {
                 detectTapGestures {
-                    on = !on
-                    val text = if (on) c.cmd else c.cmdLong
+                    val nextOn = !currentOn
+                    GamepadManager.setToggleState(c.id, nextOn)
+                    val text = if (nextOn) c.cmd else c.cmdLong
                     if (text.isNotEmpty()) onSend(text)
                 }
             },
@@ -481,11 +490,13 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
  */
 @Composable
 private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
-    var lastSend by remember { mutableStateOf(0L) }
+    var lastSend by remember(c.id) { mutableStateOf(0L) }
     /** 把手相对"当前圆心"的偏移 */
     var knob by remember(c.id) { mutableStateOf(Offset.Zero) }
     /** 非固定模式下的临时圆心；null 表示圆形处于组件原处 */
     var anchor by remember(c.id) { mutableStateOf<Offset?>(null) }
+    /** 是否正在被手指拖动：拖动期间不让手柄输入覆盖把手位置 */
+    var dragging by remember(c.id) { mutableStateOf(false) }
     val density = LocalDensity.current
     val boxPx = with(density) { c.size.dp.toPx() }
     val radiusPx = boxPx / 2f
@@ -493,11 +504,11 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
     val maxR = (radiusPx - knobPx).coerceAtLeast(1f)
     val deadPx = with(density) { c.deadzone.dp.toPx() }
 
-    // 手柄驱动的把手位置（外部输入，与触摸共用同一 knob 状态）
+    // 手柄驱动的把手位置（外部输入，与触摸共用同一 knob 状态）；触摸拖动期间不覆盖
     val gamepadInput by GamepadManager.activeInput.collectAsState()
     val gamepadValue = gamepadInput.joystickValues[c.id]
-    LaunchedEffect(gamepadValue) {
-        if (gamepadValue != null) {
+    LaunchedEffect(gamepadValue, dragging) {
+        if (!dragging && gamepadValue != null) {
             val (ex, ey) = gamepadValue
             knob = Offset(ex / 100f * maxR, -ey / 100f * maxR)
         }
@@ -543,6 +554,7 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    dragging = true
                     val home = Offset(size.width / 2f, size.height / 2f)
                     // 固定模式：圆心固定在组件中心；非固定模式：整个摇杆瞬移到手指处
                     val center = if (c.fixed) home else down.position
@@ -567,6 +579,7 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
                     // 松手：把手回中、圆形回原处，并发送归零指令
                     knob = Offset.Zero
                     anchor = null
+                    dragging = false
                     onSend(buildJoystickCmd(c, 0, 0))
                 }
             },
@@ -665,6 +678,15 @@ private fun RuntimeSpring(c: ControlComponent, vertical: Boolean, onSend: (Strin
     var lastSend by remember { mutableStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
 
+    // 手柄驱动：扳机合成/单轴回中值映射到把手位置；触摸拖动时以外侧 touch 为准，避免冲突。
+    // dragging 也作为 key：拖动期间手柄值更新时先跳过，松手后需要重新对齐手柄位置
+    val gamepadSpring by GamepadManager.activeInput.collectAsState()
+    LaunchedEffect(gamepadSpring.springValues[c.id], dragging) {
+        if (!dragging) {
+            value = (gamepadSpring.springValues[c.id] ?: 0) / 100f
+        }
+    }
+
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind)).background(Color(0xFF1A1A1A)),
     ) {
@@ -673,9 +695,10 @@ private fun RuntimeSpring(c: ControlComponent, vertical: Boolean, onSend: (Strin
             val cx = size.width / 2f; val cy = size.height / 2f
             if (vertical) {
                 drawLine(TRACK_BG, Offset(cx, cy - trackLen / 2), Offset(cx, cy + trackLen / 2), strokeWidth = 12f)
-                drawLine(TRACK_FILL, Offset(cx, cy), Offset(cx, cy + value * trackLen / 2), strokeWidth = 12f)
+                // 上正下负：value > 0 时把手向上移动
+                drawLine(TRACK_FILL, Offset(cx, cy), Offset(cx, cy - value * trackLen / 2), strokeWidth = 12f)
                 drawCircle(SPRING_CENTER, radius = 12f, center = Offset(cx, cy))
-                drawCircle(ACCENT, radius = 16f, center = Offset(cx, cy + value * trackLen / 2))
+                drawCircle(ACCENT, radius = 16f, center = Offset(cx, cy - value * trackLen / 2))
             } else {
                 drawLine(TRACK_BG, Offset(cx - trackLen / 2, cy), Offset(cx + trackLen / 2, cy), strokeWidth = 12f)
                 drawLine(TRACK_FILL, Offset(cx, cy), Offset(cx + value * trackLen / 2, cy), strokeWidth = 12f)
@@ -699,7 +722,8 @@ private fun RuntimeSpring(c: ControlComponent, vertical: Boolean, onSend: (Strin
                         change.consume()
                         val center = if (vertical) size.height / 2f else size.width / 2f
                         val halfLen = if (vertical) size.height * 0.35f else size.width * 0.35f
-                        val raw = if (vertical) change.position.y - center else change.position.x - center
+                        // 统一正负：上正下负（竖向）、右正左负（横向）
+                        val raw = if (vertical) center - change.position.y else change.position.x - center
                         val v = (raw / halfLen).coerceIn(-1f, 1f)
                         value = v
                         val (ok, now) = canSend(lastSend, c.rateMs); if (!ok) return@detectDragGestures

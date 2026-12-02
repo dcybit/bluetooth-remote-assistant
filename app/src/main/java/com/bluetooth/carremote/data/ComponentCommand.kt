@@ -15,7 +15,7 @@ object ComponentCommand {
             .replace("{x}", x.toString())
             .replace("{y}", y.toString())
 
-    /** 单一数值组件（SLIDER / SPRING / TRIGGER_PAIR）：{v} 占位 */
+    /** 单一数值组件（SLIDER / SPRING）：{v} 占位 */
     fun value(c: ControlComponent, v: Int): String =
         c.cmd.ifEmpty { "{v}" }.replace("{v}", v.toString())
 }

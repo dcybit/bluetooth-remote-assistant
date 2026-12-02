@@ -10,8 +10,6 @@ enum class ControlKind(val label: String) {
     SPRING_H("横向回中摇杆（-100 ↔ 100）"),
     SPRING_V("竖向回中摇杆（-100 ↔ 100）"),
     MACRO("宏按钮"),
-    /** 双扳机合成轴：L2/R2 合成 -100 ~ 100（专为蓝牙手柄映射设计） */
-    TRIGGER_PAIR("扳机合成轴（-100 ↔ 100）"),
 }
 
 /**

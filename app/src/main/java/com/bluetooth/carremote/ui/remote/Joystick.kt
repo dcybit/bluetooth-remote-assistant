@@ -33,7 +33,7 @@ fun Joystick(
     val density = LocalDensity.current
     val radiusPx = with(density) { (size / 2).toPx() }
     val knobPx = radiusPx * 0.34f
-    val maxR = radiusPx - knobPx
+    val maxR = (radiusPx - knobPx).coerceAtLeast(1f)
     val deadPx = with(density) { deadzone.dp.toPx() }
 
     Box(modifier.size(size)) {

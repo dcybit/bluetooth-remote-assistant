@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.InputDevice
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -53,5 +54,21 @@ class MainActivity : ComponentActivity() {
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (GamepadManager.handleMotionEvent(event)) return true
         return super.dispatchGenericMotionEvent(event)
+    }
+
+    /**
+     * 部分 ROM 将手柄右摇杆（AXIS_RX/RY）按 SOURCE_CLASS_POINTER 分发到触摸/指针通道，
+     * 不会进入 dispatchGenericMotionEvent。这里在 dispatchTouchEvent 中把手柄来源的事件
+     * 也转发给 GamepadManager；触摸屏/鼠标事件保持原样交给系统，不影响普通触控。
+     */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val src = event.source
+        val fromGamepad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (fromGamepad && event.device?.isVirtual == false) {
+            GamepadManager.handleMotionEvent(event)
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 }

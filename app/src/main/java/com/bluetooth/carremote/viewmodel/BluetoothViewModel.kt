@@ -11,6 +11,9 @@ class BluetoothViewModel : ViewModel() {
     val scanning: StateFlow<Boolean> = BluetoothManager.scanning
     val state: StateFlow<ConnectionState> = BluetoothManager.state
     val connectedName: StateFlow<String> = BluetoothManager.connectedName
+    val connectedAddress: StateFlow<String> = BluetoothManager.connectedAddress
+    val bluetoothEnabled: StateFlow<Boolean> = BluetoothManager.bluetoothEnabled
+    val serverMode: StateFlow<Boolean> = BluetoothManager.serverMode
     val logs = BluetoothManager.logs
 
     fun isBluetoothEnabled(): Boolean = BluetoothManager.isBluetoothEnabled()

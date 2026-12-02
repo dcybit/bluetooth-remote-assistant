@@ -18,6 +18,9 @@ class BluetoothCarApp : Application() {
         BluetoothManager.init(this)
         GamepadManager.init(this)
         UpdateManager.start(this)
-        if (SettingsRepo.keepAlive.value) ConnectionService.start(this)
+        if (SettingsRepo.keepAlive.value) {
+            // 后台启动前台服务可能被系统拒绝（Android 12+），失败不影响主流程
+            runCatching { ConnectionService.start(this) }
+        }
     }
 }

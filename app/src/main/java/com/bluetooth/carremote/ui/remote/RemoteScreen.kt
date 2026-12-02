@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -292,21 +293,18 @@ fun RemoteScreen(nav: NavController) {
             confirmButton = {
                 TextButton(onClick = {
                     val name = macroName.trim().ifEmpty { "宏 ${System.currentTimeMillis() % 10000}" }
-                    vm.stopRecording(name)
-                    // 自动把宏按钮加到目标 profile
+                    val saved = vm.stopRecording(name)
+                    // 自动把宏按钮加到目标 profile（仅在确实录制到步骤、成功创建宏时）
                     val target = macroAddTarget
-                    if (target != null) {
-                        val macroId = MacroRepo.macros.value.lastOrNull()?.id
-                        if (!macroId.isNullOrEmpty()) {
-                            val newBtn = ControlComponent(
-                                id = ProfileRepo.newIdForComponent(),
-                                kind = ControlKind.MACRO,
-                                label = name,
-                                x = 0.5f, y = 0.8f, size = 100,
-                                macroId = macroId,
-                            )
-                            ProfileRepo.save(target.copy(components = target.components + newBtn))
-                        }
+                    if (saved != null && target != null) {
+                        val newBtn = ControlComponent(
+                            id = ProfileRepo.newIdForComponent(),
+                            kind = ControlKind.MACRO,
+                            label = name,
+                            x = 0.5f, y = 0.8f, size = 100,
+                            macroId = saved.id,
+                        )
+                        ProfileRepo.save(target.copy(components = target.components + newBtn))
                     }
                     showMacroDialog = false
                     macroName = ""
@@ -321,7 +319,12 @@ fun RemoteScreen(nav: NavController) {
                         macroName = ""
                         macroAddTarget = null
                     }) { Text(L10n.text("remote_not_save", language), color = Color(0xFFFF6E6E)) }
-                    TextButton(onClick = { showMacroDialog = false; macroAddTarget = null }) {
+                    TextButton(onClick = {
+                        vm.cancelRecording()
+                        showMacroDialog = false
+                        macroName = ""
+                        macroAddTarget = null
+                    }) {
                         Text(L10n.text("btn_cancel", language), color = Color(0xFF888888))
                     }
                 }
@@ -618,11 +621,20 @@ private fun ControlPage(
     onCancelRecord: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    // 进入控制页时挂载手柄映射，退出时卸载
+    // 进入控制页时挂载手柄映射，退出时卸载；退出同时取消进行中的宏录制，
+    // 避免录制状态跨页面残留，导致后续操作被误记入宏
     DisposableEffect(profile.id) {
         GamepadManager.attach(profile, onSend, onRunMacro)
-        onDispose { GamepadManager.detach() }
+        onDispose {
+            GamepadManager.detach()
+            onCancelRecord()
+        }
     }
+
+    // 手柄连接时拦截返回键：手柄 B 键常被系统映射为返回，避免误触退出控制页；
+    // 退出请使用左上角返回按钮。
+    val gamepadConnected by GamepadManager.connected.collectAsState()
+    BackHandler(enabled = gamepadConnected) { }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -705,7 +717,6 @@ private fun EditorPage(
                 ControlKind.SLIDER_H, ControlKind.SLIDER_V -> "V,{v}"
                 ControlKind.SPRING_H, ControlKind.SPRING_V -> "S,{v}"
                 ControlKind.MACRO -> ""
-                ControlKind.TRIGGER_PAIR -> "T,{v}"
             },
             x = x, y = y,
             size = if (kind == ControlKind.JOYSTICK) 140 else if (kind == ControlKind.MACRO) 100 else 84,
@@ -797,7 +808,7 @@ private fun EditorPage(
                         Spacer(Modifier.height(8.dp))
                         HorizontalDivider(color = Color(0xFF262626))
                         Spacer(Modifier.height(6.dp))
-                        Text(L10n.text("remote_existing", language) + "（${profile.components.size}）", color = Color(0xFF888888), fontSize = 11.sp)
+                        Text(L10n.text("remote_existing", language) + " (${profile.components.size})", color = Color(0xFF888888), fontSize = 11.sp)
                         profile.components.forEach { c ->
                             Row(
                                 Modifier.fillMaxWidth()
@@ -1039,19 +1050,41 @@ private fun buttonRolesFor(kind: ControlKind): List<ButtonRole> = when (kind) {
     ControlKind.BUTTON -> listOf(ButtonRole.TRIGGER)
     ControlKind.TOGGLE -> listOf(ButtonRole.TOGGLE, ButtonRole.ON, ButtonRole.OFF)
     ControlKind.MACRO -> listOf(ButtonRole.MACRO)
+    // 回中摇杆正向/反向：可绑定手柄所有非线性按键，按下触发对应最大值
+    ControlKind.SPRING_H, ControlKind.SPRING_V -> listOf(ButtonRole.POSITIVE, ButtonRole.NEGATIVE)
     else -> emptyList()
 }
 
 /** 不同组件类型支持的手柄轴绑定角色 */
 private fun axisRolesFor(kind: ControlKind): List<AxisRole> = when (kind) {
     ControlKind.JOYSTICK -> listOf(AxisRole.X, AxisRole.Y)
-    ControlKind.SLIDER_H, ControlKind.SLIDER_V -> listOf(AxisRole.VALUE)
-    ControlKind.SPRING_H, ControlKind.SPRING_V -> listOf(AxisRole.VALUE)
-    ControlKind.TRIGGER_PAIR -> listOf(AxisRole.POSITIVE, AxisRole.NEGATIVE)
+    // 拖动条不支持手柄绑定（需求：拖动条不能配置手柄相关输入）
+    ControlKind.SLIDER_H, ControlKind.SLIDER_V -> emptyList()
+    // 回中摇杆：正向/反向（双扳机合成）+ 摇杆单轴（横向读 X、竖向读 Y）
+    ControlKind.SPRING_H, ControlKind.SPRING_V -> listOf(AxisRole.POSITIVE, AxisRole.NEGATIVE, AxisRole.STICK)
+    // 非线性按键组件可绑定扳机轴（按下=点击/长按），但不得绑定摇杆轴
+    ControlKind.BUTTON, ControlKind.TOGGLE, ControlKind.MACRO -> listOf(AxisRole.TRIGGER)
     else -> emptyList()
 }
 
-/** 手柄输入配置区块：展示绑定、提供学习入口 */
+/** 轴绑定选择弹窗中可选的轴：按组件类型与角色过滤 */
+private fun axisChoicesFor(kind: ControlKind, role: AxisRole): List<GamepadAxis> = when {
+    // 回中摇杆绑定摇杆轴：横向读 X、竖向读 Y
+    role == AxisRole.STICK -> when (kind) {
+        ControlKind.SPRING_H -> listOf(GamepadAxis.LEFT_X, GamepadAxis.RIGHT_X)
+        ControlKind.SPRING_V -> listOf(GamepadAxis.LEFT_Y, GamepadAxis.RIGHT_Y)
+        else -> emptyList()
+    }
+    // 摇杆组件的 X/Y 轴
+    role == AxisRole.X || role == AxisRole.Y ->
+        listOf(GamepadAxis.LEFT_X, GamepadAxis.LEFT_Y, GamepadAxis.RIGHT_X, GamepadAxis.RIGHT_Y)
+    // 按钮类/回中摇杆的正向反向均绑定扳机轴
+    role == AxisRole.TRIGGER || role == AxisRole.POSITIVE || role == AxisRole.NEGATIVE ->
+        listOf(GamepadAxis.L_TRIGGER, GamepadAxis.R_TRIGGER)
+    else -> emptyList()
+}
+
+/** 手柄输入配置区块：展示绑定、提供「弹出选择栏」式绑定入口 */
 @Composable
 private fun GamepadBindingSection(
     kind: ControlKind,
@@ -1063,15 +1096,13 @@ private fun GamepadBindingSection(
     val language by SettingsRepo.language.collectAsState()
     val connected by GamepadManager.connected.collectAsState()
     val deviceName by GamepadManager.deviceName.collectAsState()
-    var learning by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var pendingButtonRole by remember { mutableStateOf<ButtonRole?>(null) }
+    var pendingAxisRole by remember { mutableStateOf<AxisRole?>(null) }
 
     val buttonRoles = buttonRolesFor(kind)
     val axisRoles = axisRolesFor(kind)
     if (buttonRoles.isEmpty() && axisRoles.isEmpty()) return
-
-    DisposableEffect(Unit) {
-        onDispose { GamepadManager.cancelLearn() }
-    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider(color = Color(0xFF262626))
@@ -1084,7 +1115,7 @@ private fun GamepadBindingSection(
 
         buttons.forEach { b ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${b.button.label} · ${L10n.buttonRoleLabel(b.role, language)}", color = Color(0xFFDDDDDD), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text("${L10n.gamepadButtonLabel(b.button, language)} · ${L10n.buttonRoleLabel(b.role, language)}", color = Color(0xFFDDDDDD), fontSize = 13.sp, modifier = Modifier.weight(1f))
                 IconButton(onClick = { onChangeButtons(buttons - b) }, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Filled.Delete, "删除", tint = Color(0xFFE57373), modifier = Modifier.size(16.dp))
                 }
@@ -1099,28 +1130,134 @@ private fun GamepadBindingSection(
             }
         }
 
-        if (learning != null) {
-            Text(L10n.text("gp_learning", language), color = ACCENT, fontSize = 12.sp)
-        }
+        // 按键绑定：点击后弹出按键选择栏（更显眼）
         buttonRoles.forEach { role ->
             TextButton(onClick = {
-                learning = L10n.buttonRoleLabel(role, language)
-                GamepadManager.startLearn(GamepadManager.LearnTarget.Button) { result ->
-                    learning = null
-                    if (result is GamepadButton) onChangeButtons(buttons + GamepadButtonBinding(result, role))
+                if (!connected) {
+                    Toast.makeText(context, L10n.text("gp_no_device_toast", language), Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingAxisRole = null
+                    pendingButtonRole = role
                 }
-            }) { Text("+ ${L10n.text("gp_bind_button", language)}（${L10n.buttonRoleLabel(role, language)}）", color = ACCENT, fontSize = 13.sp) }
+            }) { Text("+ ${L10n.text("gp_bind_button", language)} (${L10n.buttonRoleLabel(role, language)})", color = ACCENT, fontSize = 13.sp) }
         }
+
+        // 轴绑定：点击后弹出轴选择栏
         axisRoles.forEach { role ->
             TextButton(onClick = {
-                learning = L10n.axisRoleLabel(role, language)
-                GamepadManager.startLearn(GamepadManager.LearnTarget.Axis) { result ->
-                    learning = null
-                    if (result is GamepadAxis) onChangeAxes(axes + GamepadAxisBinding(result, role))
+                if (!connected) {
+                    Toast.makeText(context, L10n.text("gp_no_device_toast", language), Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingButtonRole = null
+                    pendingAxisRole = role
                 }
-            }) { Text("+ ${L10n.text("gp_bind_axis", language)}（${L10n.axisRoleLabel(role, language)}）", color = ACCENT, fontSize = 13.sp) }
+            }) { Text("+ ${L10n.text("gp_bind_axis", language)} (${L10n.axisRoleLabel(role, language)})", color = ACCENT, fontSize = 13.sp) }
         }
     }
+
+    pendingButtonRole?.let { role ->
+        GamepadButtonPickerDialog(
+            role = role,
+            onSelect = { btn ->
+                onChangeButtons(buttons + GamepadButtonBinding(btn, role))
+                pendingButtonRole = null
+            },
+            onDismiss = { pendingButtonRole = null },
+        )
+    }
+
+    pendingAxisRole?.let { role ->
+        GamepadAxisPickerDialog(
+            kind = kind,
+            role = role,
+            onSelect = { axis ->
+                onChangeAxes(axes + GamepadAxisBinding(axis, role))
+                pendingAxisRole = null
+            },
+            onDismiss = { pendingAxisRole = null },
+        )
+    }
+}
+
+/** 按键选择弹窗：以网格展示所有手柄非线性按键 */
+@Composable
+private fun GamepadButtonPickerDialog(
+    role: ButtonRole,
+    onSelect: (GamepadButton) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val language by SettingsRepo.language.collectAsState()
+    AlertDialog(
+        containerColor = Color(0xFF1C1C1C),
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "${L10n.text("gp_choose_button", language)} (${L10n.buttonRoleLabel(role, language)})",
+                color = Color.White, fontSize = 16.sp,
+            )
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                GamepadButton.entries.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { btn ->
+                            TextButton(
+                                onClick = { onSelect(btn) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp),
+                            ) {
+                                Text(
+                                    L10n.gamepadButtonLabel(btn, language),
+                                    color = ACCENT,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(L10n.text("btn_cancel", language), color = Color(0xFF888888)) }
+        },
+    )
+}
+
+/** 轴选择弹窗：仅列出该组件类型允许绑定的轴 */
+@Composable
+private fun GamepadAxisPickerDialog(
+    kind: ControlKind,
+    role: AxisRole,
+    onSelect: (GamepadAxis) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val language by SettingsRepo.language.collectAsState()
+    val choices = axisChoicesFor(kind, role)
+    AlertDialog(
+        containerColor = Color(0xFF1C1C1C),
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "${L10n.text("gp_choose_axis", language)} (${L10n.axisRoleLabel(role, language)})",
+                color = Color.White, fontSize = 16.sp,
+            )
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                choices.forEach { axis ->
+                    TextButton(onClick = { onSelect(axis) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(L10n.gamepadAxisLabel(axis, language), color = ACCENT, fontSize = 13.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(L10n.text("btn_cancel", language), color = Color(0xFF888888)) }
+        },
+    )
 }
 
 /** 每种组件的"操作 ↔ 发送信息"关系说明卡片 */
@@ -1136,7 +1273,6 @@ private fun ComponentSpecCard(kind: ControlKind) {
         ControlKind.SPRING_H -> L10n.text("spec_springh_t", language) to L10n.text("spec_springh_b", language)
         ControlKind.SPRING_V -> L10n.text("spec_springv_t", language) to L10n.text("spec_springv_b", language)
         ControlKind.MACRO -> L10n.text("spec_macro_t", language) to L10n.text("spec_macro_b", language)
-        ControlKind.TRIGGER_PAIR -> L10n.text("spec_triggerpair_t", language) to L10n.text("spec_triggerpair_b", language)
     }
 
     Box(
@@ -1156,7 +1292,6 @@ private fun cmdHintFor(kind: ControlKind, language: String): String = when (kind
     ControlKind.JOYSTICK -> L10n.text("hint_joystick", language)
     ControlKind.SLIDER_H, ControlKind.SLIDER_V -> L10n.text("hint_slider", language)
     ControlKind.SPRING_H, ControlKind.SPRING_V -> L10n.text("hint_spring", language)
-    ControlKind.TRIGGER_PAIR -> L10n.text("hint_triggerpair", language)
     else -> L10n.text("hint_button", language)
 }
 

@@ -103,11 +103,16 @@ import com.bluetooth.carremote.viewmodel.DebugEntry
 import com.bluetooth.carremote.viewmodel.DebugStats
 import com.bluetooth.carremote.viewmodel.LogFilter
 import com.bluetooth.carremote.viewmodel.parseHexInput
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.zip.CRC32
 
 /** 主色 */
 private val Accent = Color(0xFF3DDC84)
+
+/** 文件发送大小上限（5MB），避免误选大文件导致 OOM/ANR */
+private const val MAX_FILE_BYTES = 5L * 1024 * 1024
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -144,16 +149,26 @@ fun DebugScreen(nav: NavController) {
     var showQuickManager by remember { mutableStateOf(false) }
     var showLoopDialog by remember { mutableStateOf(false) }
     var showScriptDialog by remember { mutableStateOf(false) }
-    var loopDraft by remember { mutableStateOf(SettingsRepo.loopIntervalMs.value.toString()) }
-    var timesDraft by remember { mutableStateOf(SettingsRepo.loopTimes.value.toString()) }
+    var loopDraft by remember(showLoopDialog) { mutableStateOf(SettingsRepo.loopIntervalMs.value.toString()) }
+    var timesDraft by remember(showLoopDialog) { mutableStateOf(SettingsRepo.loopTimes.value.toString()) }
     var scriptDraft by remember { mutableStateOf("") }
     var scriptInterval by remember { mutableStateOf("200") }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (bytes != null) DebugConsole.sendRawBytes(bytes)
-        }.onFailure { Toast.makeText(context, L10n.text("debug_file_read_fail", language) + (it.message ?: ""), Toast.LENGTH_LONG).show() }
+        // 文件读取放到 IO 线程，避免大文件造成主线程 ANR；并限制大小防止 OOM
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    if (bytes != null && bytes.size > MAX_FILE_BYTES) {
+                        throw java.io.IOException("file too large")
+                    }
+                    bytes
+                }
+            }
+                .onSuccess { bytes -> if (bytes != null) DebugConsole.sendRawBytes(bytes) }
+                .onFailure { Toast.makeText(context, L10n.text("debug_file_read_fail", language) + (it.message ?: ""), Toast.LENGTH_LONG).show() }
+        }
     }
 
     // 自动滚动：仅在“跟随”开启时贴底，避免查看历史时被新数据拽走
@@ -210,14 +225,19 @@ fun DebugScreen(nav: NavController) {
                 if (text.isEmpty()) {
                     Toast.makeText(context, L10n.text("debug_no_log_save", language), Toast.LENGTH_SHORT).show()
                 } else {
-                    val file = LogFileRepo.save(context, text)
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // 磁盘写入放到 IO 线程，避免主线程卡顿
+                    scope.launch {
+                        val file = withContext(Dispatchers.IO) { LogFileRepo.save(context, text) }
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(intent, L10n.text("debug_save_chooser", language)))
+                        }
                     }
-                    context.startActivity(Intent.createChooser(intent, L10n.text("debug_save_chooser", language)))
                 }
             }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.Save, "保存日志", tint = Color(0xFFCCCCCC), modifier = Modifier.size(18.dp))
@@ -329,8 +349,9 @@ fun DebugScreen(nav: NavController) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val interval = loopDraft.toLongOrNull() ?: 1000L
-                    val times = timesDraft.toIntOrNull() ?: 0
+                    // 与 SettingsRepo 保持一致的范围约束，避免出现“持久化 50ms 但实际按 10ms 循环”的不一致
+                    val interval = (loopDraft.toLongOrNull() ?: 1000L).coerceIn(50L, 3_600_000L)
+                    val times = (timesDraft.toIntOrNull() ?: 0).coerceAtLeast(0)
                     SettingsRepo.setLoopConfig(interval, times)
                     DebugConsole.setRepeatInterval(interval, times)
                     showLoopDialog = false
@@ -356,7 +377,7 @@ fun DebugScreen(nav: NavController) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    DebugConsole.sendScript(scriptDraft, scriptInterval.toLongOrNull() ?: 200L)
+                    DebugConsole.sendScript(scriptDraft, (scriptInterval.toLongOrNull() ?: 200L).coerceAtLeast(0L))
                     showScriptDialog = false
                 }) { Text(L10n.text("debug_script_exec", language), color = Color(0xFF3DDC84)) }
             },

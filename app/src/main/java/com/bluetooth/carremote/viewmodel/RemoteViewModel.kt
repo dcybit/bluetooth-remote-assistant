@@ -89,15 +89,17 @@ class RemoteViewModel : ViewModel() {
         _toast.value = L10n.text("toast_record_start", SettingsRepo.language.value)
     }
 
-    fun stopRecording(name: String) {
+    /** 停止录制并保存为宏；返回新创建的宏（无步骤时返回 null） */
+    fun stopRecording(name: String): Macro? {
         _recording.value = false
-        if (recSteps.isEmpty()) { _toast.value = L10n.text("toast_no_steps", SettingsRepo.language.value); return }
+        if (recSteps.isEmpty()) { _toast.value = L10n.text("toast_no_steps", SettingsRepo.language.value); return null }
         val macroName = name.ifEmpty { "${L10n.text("macro_word", SettingsRepo.language.value)} ${System.currentTimeMillis() % 10000}" }
         val macro = Macro(MacroRepo.newId(), macroName, recSteps.toList(), System.currentTimeMillis())
         MacroRepo.save(macro)
         val btn = ExtraButton(UUID.randomUUID().toString(), macroName, "", macro.id)
         SettingsRepo.setExtraButtons(SettingsRepo.extraButtons.value + btn)
         _toast.value = String.format(L10n.text("toast_record_done", SettingsRepo.language.value), recSteps.size)
+        return macro
     }
 
     fun cancelRecording() {

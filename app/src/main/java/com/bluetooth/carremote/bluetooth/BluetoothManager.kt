@@ -60,6 +60,18 @@ object BluetoothManager : TransportCallback {
     private val _connectedName = MutableStateFlow("")
     val connectedName: StateFlow<String> = _connectedName.asStateFlow()
 
+    /** 当前已连接（或正在连接）的设备地址，供界面高亮“当前设备” */
+    private val _connectedAddress = MutableStateFlow("")
+    val connectedAddress: StateFlow<String> = _connectedAddress.asStateFlow()
+
+    /** 蓝牙开关状态，供界面实时反映蓝牙开关变化 */
+    private val _bluetoothEnabled = MutableStateFlow(false)
+    val bluetoothEnabled: StateFlow<Boolean> = _bluetoothEnabled.asStateFlow()
+
+    /** 是否处于 SPP 服务端模式，供界面切换按钮文案 */
+    private val _serverMode = MutableStateFlow(false)
+    val serverMode: StateFlow<Boolean> = _serverMode.asStateFlow()
+
     private val _logs = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val logs: SharedFlow<String> = _logs.asSharedFlow()
 
@@ -80,9 +92,26 @@ object BluetoothManager : TransportCallback {
 
     private val deviceMap = LinkedHashMap<String, BleDeviceInfo>()
 
+    private val btStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                val s = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                _bluetoothEnabled.value = s == BluetoothAdapter.STATE_ON
+            }
+        }
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
         adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager)?.adapter
+        _bluetoothEnabled.value = adapter?.isEnabled == true
+        // 监听蓝牙开关变化，避免界面缓存过期的“蓝牙已关闭”状态
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext, btStateReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
     }
 
     fun isBluetoothEnabled(): Boolean = adapter?.isEnabled == true
@@ -333,6 +362,7 @@ object BluetoothManager : TransportCallback {
         pendingAddress = null
         _connectedName.value = L10n.text("state_server", SettingsRepo.language.value)
         currentTransport = ClassicServerTransport(a, this)
+        _serverMode.value = true
         currentTransport?.connect("")
     }
 
@@ -396,10 +426,13 @@ object BluetoothManager : TransportCallback {
         if (_state.value != ConnectionState.DISCONNECTED) {
             _state.value = ConnectionState.DISCONNECTED
         }
+        _connectedAddress.value = ""
+        _serverMode.value = false
     }
 
     fun release() {
         disconnect()
+        runCatching { appContext.unregisterReceiver(btStateReceiver) }
     }
 
     // ---------------- TransportCallback ----------------
@@ -414,6 +447,7 @@ object BluetoothManager : TransportCallback {
                 // 记录实际成功的方式，供下次连接直接复用
                 val used = currentTransport?.type ?: TransportType.UNKNOWN
                 pendingAddress?.let { SettingsRepo.setTransportHint(it, used) }
+                _connectedAddress.value = pendingAddress.orEmpty()
             }
             ConnectionState.FAILED -> {
                 // 用户主动连接（非强制类型）且允许跨类型时，双向回退一次；自动重连不跨类型
@@ -431,16 +465,21 @@ object BluetoothManager : TransportCallback {
                             currentTransport?.close()
                             connectBle(addr)
                         }
-                        else -> _connectedName.value = ""
+                        else -> {
+                            _connectedName.value = ""
+                            _connectedAddress.value = ""
+                        }
                     }
                     return
                 }
                 _connectedName.value = ""
+                _connectedAddress.value = ""
                 scheduleReconnect()
             }
             ConnectionState.DISCONNECTED -> {
                 if (!triedFallback) {
                     _connectedName.value = ""
+                    _connectedAddress.value = ""
                     scheduleReconnect()
                 }
             }

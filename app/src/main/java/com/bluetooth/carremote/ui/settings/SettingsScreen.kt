@@ -38,7 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +83,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     val macros by vm.macros.collectAsState()
 
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var showModuleDialog by remember { mutableStateOf(false) }
     var showNewLineDialog by remember { mutableStateOf(false) }
@@ -99,8 +102,8 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         checkingUpdate = true
         scope.launch {
             try {
-                val info = withContext(Dispatchers.IO) { UpdateRepository.latest() }
-                if (info.sha == BuildConfig.GIT_COMMIT) {
+                val info = withContext(Dispatchers.IO) { UpdateRepository.checkForUpdate() }
+                if (info == null) {
                     Toast.makeText(context, L10n.text("set_latest", language), Toast.LENGTH_SHORT).show()
                 } else {
                     updateInfo = info
@@ -118,8 +121,10 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     fun downloadUpdate(info: UpdateRepository.Info) {
         val url = info.apkUrl ?: return
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { UpdateRepository.install(context, UpdateRepository.download(context, url)) }
+            val result = runCatching {
+                // 下载在 IO 线程；install 内部 startActivity 必须在主线程执行
+                val file = withContext(Dispatchers.IO) { UpdateRepository.download(context, url) }
+                UpdateRepository.install(context, file)
             }
             if (result.isFailure) {
                 Toast.makeText(context, L10n.text("set_download_fail", language) + (result.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
@@ -139,8 +144,12 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         SectionCard(title = L10n.text("set_bt_module", language)) {
             ClickableRow(L10n.text("set_module_type", language), L10n.modulePresetLabel(modulePreset, language)) { showModuleDialog = true }
             ClickableRow(L10n.text("set_mtu", language), if (bleMtu == 0) L10n.text("set_mtu_default", language) else "$bleMtu ${L10n.text("unit_bytes", language)}") { showMtuDialog = true }
-            ToggleRow(L10n.text("set_custom_uuid", language), customUuidEnabled) {
-                vm.setCustomUuid(it, customServiceUuid, customWriteUuid, customNotifyUuid)
+            ToggleRow(L10n.text("set_custom_uuid", language), customUuidEnabled) { enable ->
+                if (enable && (!isValidUuid(customServiceUuid) || !isValidUuid(customWriteUuid))) {
+                    Toast.makeText(context, L10n.text("set_uuid_invalid", language), Toast.LENGTH_SHORT).show()
+                } else {
+                    vm.setCustomUuid(enable, customServiceUuid, customWriteUuid, customNotifyUuid)
+                }
             }
             ClickableRow(L10n.text("set_service_uuid", language), customServiceUuid.ifEmpty { L10n.text("set_not_set", language) }) { showUuidDialog = true }
         }
@@ -166,7 +175,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             ) { showLanguageDialog = true }
             ToggleRow(L10n.text("set_keepalive", language), keepAlive) {
                 vm.setKeepAlive(it)
-                if (it) ConnectionService.start(context) else ConnectionService.stop(context)
+                if (it) runCatching { ConnectionService.start(context) } else ConnectionService.stop(context)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -185,6 +194,27 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
         // 帮助
         SectionCard(title = L10n.text("set_help", language)) {
             ClickableRow(L10n.text("set_icons", language), "") { nav.navigate("help") }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // 说明
+        SectionCard(title = L10n.text("set_info", language)) {
+            Text("${L10n.text("set_author", language)}：${UpdateRepository.AUTHOR}", color = Color(0xFFD0D0D0), fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    UpdateRepository.REPO_URL,
+                    color = Color(0xFF66B6FF),
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(UpdateRepository.REPO_URL))
+                    Toast.makeText(context, L10n.text("debug_copied", language), Toast.LENGTH_SHORT).show()
+                }) {
+                    Text(L10n.text("set_copy", language), color = Color(0xFF3DDC84), fontSize = 13.sp)
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -245,7 +275,7 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
     }
     // 重命名宏
     renamingMacro?.let { m ->
-        var name by remember { mutableStateOf(m.name) }
+        var name by remember(m.id) { mutableStateOf(m.name) }
         AlertDialog(
             containerColor = Color(0xFF1C1C1C),
             onDismissRequest = { renamingMacro = null },
@@ -334,7 +364,14 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { vm.setCustomUuid(enabled, svc, wr, nt); showUuidDialog = false }) { Text(L10n.text("btn_ok", language), color = Color(0xFF3DDC84)) }
+                TextButton(onClick = {
+                    if (enabled && (!isValidUuid(svc) || !isValidUuid(wr))) {
+                        Toast.makeText(context, L10n.text("set_uuid_invalid", language), Toast.LENGTH_SHORT).show()
+                    } else {
+                        vm.setCustomUuid(enabled, svc, wr, nt)
+                        showUuidDialog = false
+                    }
+                }) { Text(L10n.text("btn_ok", language), color = Color(0xFF3DDC84)) }
             },
             dismissButton = { TextButton(onClick = { showUuidDialog = false }) { Text(L10n.text("btn_cancel", language), color = Color(0xFFAAAAAA)) } },
         )
@@ -386,10 +423,16 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
             onDismissRequest = { updateInfo = null },
             title = { Text(L10n.text("set_new_version", language), color = Color.White) },
             text = {
-                Column {
-                    Text("${L10n.text("set_commit", language)} ${info.sha.take(7)} · ${info.date}", color = Color(0xFF888888), fontSize = 11.sp)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("${L10n.text("set_new_version", language)} ${info.version} · ${info.date}", color = Color(0xFF888888), fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(info.message, color = Color(0xFFDDDDDD), fontSize = 13.sp)
+                    if (info.name.isNotBlank()) {
+                        Text(info.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    if (info.body.isNotBlank()) {
+                        Text(info.body, color = Color(0xFFDDDDDD), fontSize = 13.sp)
+                    }
                     if (info.apkUrl == null) {
                         Spacer(Modifier.height(8.dp))
                         Text(L10n.text("set_no_apk", language), color = Color(0xFFFFC107), fontSize = 12.sp)
@@ -452,4 +495,12 @@ private fun SingleChoiceDialog(title: String, options: List<String>, selected: I
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(L10n.text("btn_close", lang), color = Color(0xFFAAAAAA)) } },
     )
+}
+
+/** 校验用户输入的 BLE UUID：支持 4 位十六进制（如 FFE0）或标准 128 位 UUID */
+private fun isValidUuid(text: String): Boolean {
+    val v = text.trim().removePrefix("0x").removePrefix("0X")
+    if (v.isEmpty()) return false
+    if (v.length == 4) return v.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    return runCatching { java.util.UUID.fromString(v) }.isSuccess
 }

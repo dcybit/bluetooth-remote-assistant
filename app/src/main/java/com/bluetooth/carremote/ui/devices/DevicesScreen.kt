@@ -75,7 +75,9 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
     val scanning by vm.scanning.collectAsState()
     val state by vm.state.collectAsState()
     val connectedName by vm.connectedName.collectAsState()
-    val btEnabled = remember { vm.isBluetoothEnabled() }
+    val connectedAddress by vm.connectedAddress.collectAsState()
+    val btEnabled by vm.bluetoothEnabled.collectAsState()
+    val serverMode by vm.serverMode.collectAsState()
     val favorites by SettingsRepo.favoriteDevices.collectAsState()
     val language by SettingsRepo.language.collectAsState()
     val context = LocalContext.current
@@ -102,10 +104,28 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
     }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.all { it }) vm.startScan()
+        if (result.values.all { it }) {
+            vm.startScan()
+        } else {
+            Toast.makeText(context, L10n.text("devices_perm_denied", language), Toast.LENGTH_SHORT).show()
+        }
     }
+
+    fun startScanIfReady() {
+        if (!vm.hasScanPermission()) {
+            permLauncher.launch(vm.requiredPermissions())
+        } else if (scanning) {
+            vm.stopScan()
+        } else {
+            vm.startScan()
+        }
+    }
+
     val enableBtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (vm.isBluetoothEnabled() && vm.hasScanPermission()) vm.startScan()
+        if (vm.isBluetoothEnabled()) {
+            // 蓝牙开启成功后继续走权限检查/扫描流程，避免流程中断
+            startScanIfReady()
+        }
     }
 
     fun ensureAndScan() {
@@ -113,11 +133,7 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
             enableBtLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             return
         }
-        if (!vm.hasScanPermission()) {
-            permLauncher.launch(vm.requiredPermissions())
-            return
-        }
-        if (scanning) vm.stopScan() else vm.startScan()
+        startScanIfReady()
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -135,8 +151,8 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
                 ConnectionBadge(state, connectedName)
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(onClick = {
-                    if (vm.isServerMode()) vm.stopServer() else vm.startServer()
-                }) { Text(if (vm.isServerMode()) L10n.text("btn_stop_server", language) else L10n.text("btn_server", language)) }
+                    if (serverMode) vm.stopServer() else vm.startServer()
+                }) { Text(if (serverMode) L10n.text("btn_stop_server", language) else L10n.text("btn_server", language)) }
                 Spacer(Modifier.size(4.dp))
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.CONNECTING) {
                     OutlinedButton(onClick = { vm.disconnect() }) {
@@ -218,7 +234,7 @@ fun DevicesScreen(nav: androidx.navigation.NavController) {
                         dev = dev,
                         alias = favorites[dev.address].orEmpty(),
                         favorite = favorites.containsKey(dev.address),
-                        isCurrent = dev.address != "" && connectedName.isNotEmpty() && state == ConnectionState.CONNECTED,
+                        isCurrent = dev.address.isNotEmpty() && dev.address == connectedAddress && state == ConnectionState.CONNECTED,
                         onClick = { vm.connect(dev) },
                         onToggleFavorite = { SettingsRepo.setFavorite(dev.address, if (favorites.containsKey(dev.address)) null else dev.name) },
                         onRename = { aliasTarget = dev; aliasDraft = favorites[dev.address].orEmpty().ifEmpty { dev.name } },

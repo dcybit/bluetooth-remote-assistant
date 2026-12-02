@@ -38,6 +38,8 @@ object L10n {
         "devices_alias_title" to "设备别名", "devices_alias_label" to "备注名称",
         "devices_mac_invalid" to "MAC 格式不正确，形如 3C:26:BE:AF:C1:D2",
         "devices_bt_off_connect" to "请先开启蓝牙", "devices_bt_unsupported" to "设备不支持蓝牙",
+        "devices_perm_denied" to "未授予扫描权限，无法扫描设备",
+        "set_uuid_invalid" to "UUID 格式无效：请填写 4 位十六进制（如 FFE0）或完整 UUID",
         "type_classic" to "经典", "type_unknown" to "未知",
 
         // 调试页
@@ -77,8 +79,9 @@ object L10n {
         "set_follow_system" to "跟随系统", "set_keepalive" to "后台保活通知",
         "set_update" to "更新", "set_check_update" to "检查更新", "set_checking" to "检查中…",
         "set_auto_update" to "自动更新",
-        "set_auto_update_hint" to "有新提交且最新 Release 含 APK 时，自动下载并提示安装。",
+        "set_auto_update_hint" to "GitHub 发布新版本且含 APK 时，自动下载并提示安装。",
         "set_help" to "帮助", "set_icons" to "图标说明",
+        "set_info" to "说明", "set_author" to "作者", "set_copy" to "复制",
         "set_macros_title" to "录制的宏（在遥控器画布中作为宏按钮使用）",
         "set_no_macro" to "暂无宏，在遥控页使用“宏录制”生成后会自动作为宏按钮添加到当前配置。",
         "set_choose_module" to "选择模块类型", "set_choose_newline" to "选择换行符",
@@ -219,6 +222,7 @@ object L10n {
         "h56n" to "?", "h56d" to "输入需为偶数个十六进制字符，支持空格、逗号与 0x 前缀",
         "h57n" to "?", "h57d" to "确认自定义 UUID 正确，或关闭自定义 UUID 让应用自动识别",
         "h58n" to "?", "h58d" to "开启后台保活通知并关闭电池优化；物理干扰与距离也会影响",
+        "h59n" to "手柄输入配置", "h59d" to "组件配置中的手柄输入区块：可绑定手柄按键、扳机或摇杆；横向回中摇杆读取摇杆 X 轴，竖向读取 Y 轴",
 
         // 组件配置对话框
         "cfg_config" to "%s 配置", "cfg_deadzone" to "摇杆死区：%d dp（手指距中心 ≤ 此距离时一律视为 0,0）",
@@ -236,14 +240,18 @@ object L10n {
         "gp_learning" to "请操作手柄…",
         "gp_bind_button" to "绑定按键",
         "gp_bind_axis" to "绑定轴",
+        "gp_choose_axis" to "选择要绑定的轴：",
+        "gp_choose_button" to "选择要绑定的按键：",
+        "gp_no_device_toast" to "未检测到蓝牙手柄，请先在系统蓝牙中连接",
         "gp_axis_left_x" to "左摇杆 X", "gp_axis_left_y" to "左摇杆 Y",
         "gp_axis_right_x" to "右摇杆 X", "gp_axis_right_y" to "右摇杆 Y",
         "gp_axis_l_trigger" to "左扳机", "gp_axis_r_trigger" to "右扳机",
         "gp_axis_hat_x" to "方向键 X", "gp_axis_hat_y" to "方向键 Y",
+        "gp_btn_up" to "上", "gp_btn_down" to "下", "gp_btn_left" to "左", "gp_btn_right" to "右",
         "gp_role_trigger" to "按下触发", "gp_role_toggle" to "按下切换",
         "gp_role_on" to "开", "gp_role_off" to "关", "gp_role_macro" to "触发宏",
         "gp_role_x" to "X 轴", "gp_role_y" to "Y 轴", "gp_role_value" to "数值",
-        "gp_role_positive" to "正向", "gp_role_negative" to "反向",
+        "gp_role_positive" to "正向", "gp_role_negative" to "反向", "gp_role_stick" to "摇杆",
 
         // 组件规格说明
         "spec_button_t" to "按钮", "spec_button_b" to "按下立即发送一次指令。模板 {cmd}。",
@@ -309,6 +317,8 @@ object L10n {
         "devices_alias_title" to "Device alias", "devices_alias_label" to "Alias",
         "devices_mac_invalid" to "Invalid MAC address, e.g. 3C:26:BE:AF:C1:D2",
         "devices_bt_off_connect" to "Enable Bluetooth first", "devices_bt_unsupported" to "Bluetooth not supported",
+        "devices_perm_denied" to "Scan permission denied, cannot scan devices",
+        "set_uuid_invalid" to "Invalid UUID: use 4-digit hex (e.g. FFE0) or a full UUID",
         "type_classic" to "Classic", "type_unknown" to "Unknown",
 
         // Debug
@@ -348,8 +358,9 @@ object L10n {
         "set_follow_system" to "Follow system", "set_keepalive" to "Keep-alive notification",
         "set_update" to "Update", "set_check_update" to "Check for updates", "set_checking" to "Checking…",
         "set_auto_update" to "Auto update",
-        "set_auto_update_hint" to "Auto-downloads and prompts when a new commit has a Release APK.",
+        "set_auto_update_hint" to "Auto-downloads and prompts when GitHub publishes a new release with an APK.",
         "set_help" to "Help", "set_icons" to "Icon guide",
+        "set_info" to "About", "set_author" to "Author", "set_copy" to "Copy",
         "set_macros_title" to "Recorded macros (used as macro buttons on the remote canvas)",
         "set_no_macro" to "No macros yet. Record one on the Remote page and it will be added as a macro button.",
         "set_choose_module" to "Select module type", "set_choose_newline" to "Select line ending",
@@ -490,6 +501,7 @@ object L10n {
         "h56n" to "?", "h56d" to "Input must be an even number of hex digits; space, comma, and 0x prefix are supported",
         "h57n" to "?", "h57d" to "Verify custom UUIDs, or disable them to auto-detect",
         "h58n" to "?", "h58d" to "Enable keep-alive notification and disable battery optimization; interference and distance also matter",
+        "h59n" to "Gamepad input", "h59d" to "The gamepad section in component config: bind buttons, triggers or sticks. A horizontal spring reads the stick X axis; a vertical spring reads Y.",
 
         // Component config dialog
         "cfg_config" to "%s configuration", "cfg_deadzone" to "Joystick deadzone: %d dp (distances from center within this are treated as 0,0)",
@@ -507,14 +519,18 @@ object L10n {
         "gp_learning" to "Operate the gamepad…",
         "gp_bind_button" to "Bind button",
         "gp_bind_axis" to "Bind axis",
+        "gp_choose_axis" to "Choose an axis to bind:",
+        "gp_choose_button" to "Choose a button to bind:",
+        "gp_no_device_toast" to "No gamepad detected. Connect one in system Bluetooth first",
         "gp_axis_left_x" to "Left stick X", "gp_axis_left_y" to "Left stick Y",
         "gp_axis_right_x" to "Right stick X", "gp_axis_right_y" to "Right stick Y",
         "gp_axis_l_trigger" to "Left trigger", "gp_axis_r_trigger" to "Right trigger",
         "gp_axis_hat_x" to "D-pad X", "gp_axis_hat_y" to "D-pad Y",
+        "gp_btn_up" to "Up", "gp_btn_down" to "Down", "gp_btn_left" to "Left", "gp_btn_right" to "Right",
         "gp_role_trigger" to "Press", "gp_role_toggle" to "Toggle",
         "gp_role_on" to "On", "gp_role_off" to "Off", "gp_role_macro" to "Macro",
         "gp_role_x" to "X axis", "gp_role_y" to "Y axis", "gp_role_value" to "Value",
-        "gp_role_positive" to "Positive", "gp_role_negative" to "Negative",
+        "gp_role_positive" to "Positive", "gp_role_negative" to "Negative", "gp_role_stick" to "Stick",
 
         // Component spec cards
         "spec_button_t" to "Button", "spec_button_b" to "Press once to send a command. Template {cmd}.",
@@ -570,7 +586,6 @@ object L10n {
         ControlKind.SPRING_H -> text("cmp_spring_h", language)
         ControlKind.SPRING_V -> text("cmp_spring_v", language)
         ControlKind.MACRO -> text("cmp_macro", language)
-        ControlKind.TRIGGER_PAIR -> text("cmp_trigger_pair", language)
     }
 
     fun modulePresetLabel(preset: ModulePreset, language: String): String {
@@ -597,6 +612,14 @@ object L10n {
 
     // ---------------- 手柄输入标签翻译 ----------------
 
+    fun gamepadButtonLabel(button: GamepadButton, language: String): String = when (button) {
+        GamepadButton.DPAD_UP -> text("gp_btn_up", language)
+        GamepadButton.DPAD_DOWN -> text("gp_btn_down", language)
+        GamepadButton.DPAD_LEFT -> text("gp_btn_left", language)
+        GamepadButton.DPAD_RIGHT -> text("gp_btn_right", language)
+        else -> button.label
+    }
+
     fun gamepadAxisLabel(axis: GamepadAxis, language: String): String = when (axis) {
         GamepadAxis.LEFT_X -> text("gp_axis_left_x", language)
         GamepadAxis.LEFT_Y -> text("gp_axis_left_y", language)
@@ -614,6 +637,8 @@ object L10n {
         ButtonRole.ON -> text("gp_role_on", language)
         ButtonRole.OFF -> text("gp_role_off", language)
         ButtonRole.MACRO -> text("gp_role_macro", language)
+        ButtonRole.POSITIVE -> text("gp_role_positive", language)
+        ButtonRole.NEGATIVE -> text("gp_role_negative", language)
     }
 
     fun axisRoleLabel(role: AxisRole, language: String): String = when (role) {
@@ -622,5 +647,7 @@ object L10n {
         AxisRole.VALUE -> text("gp_role_value", language)
         AxisRole.POSITIVE -> text("gp_role_positive", language)
         AxisRole.NEGATIVE -> text("gp_role_negative", language)
+        AxisRole.TRIGGER -> text("gp_role_trigger", language)
+        AxisRole.STICK -> text("gp_role_stick", language)
     }
 }

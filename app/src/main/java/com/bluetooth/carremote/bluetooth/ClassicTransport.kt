@@ -134,7 +134,14 @@ class ClassicTransport(
         val executor = Executors.newSingleThreadExecutor()
         try {
             val future = executor.submit { socket.connect() }
-            future.get(SOCKET_CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
+            try {
+                future.get(SOCKET_CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
+            } catch (e: java.util.concurrent.TimeoutException) {
+                // socket.connect() 阻塞无法被 interrupt 打断：关闭 socket 使 connect() 抛异常退出，
+                // 避免底层线程泄漏
+                runCatching { socket.close() }
+                throw e
+            }
         } finally {
             executor.shutdownNow()
         }

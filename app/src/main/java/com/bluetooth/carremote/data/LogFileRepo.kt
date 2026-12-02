@@ -10,7 +10,7 @@ import java.util.Locale
 object LogFileRepo {
     fun save(context: Context, content: String): File {
         val dir = File(context.filesDir, "logs").apply { mkdirs() }
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date())
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.getDefault()).format(Date())
         val file = File(dir, "bluetooth-log-$stamp.txt")
         file.writeText(content)
         return file

@@ -27,8 +27,7 @@ enum class GamepadButton(val keyCode: Int, val label: String) {
     DPAD_UP(KeyEvent.KEYCODE_DPAD_UP, "上"),
     DPAD_DOWN(KeyEvent.KEYCODE_DPAD_DOWN, "下"),
     DPAD_LEFT(KeyEvent.KEYCODE_DPAD_LEFT, "左"),
-    DPAD_RIGHT(KeyEvent.KEYCODE_DPAD_RIGHT, "右"),
-    DPAD_CENTER(KeyEvent.KEYCODE_DPAD_CENTER, "中");
+    DPAD_RIGHT(KeyEvent.KEYCODE_DPAD_RIGHT, "右");
 
     companion object {
         fun fromKeyCode(keyCode: Int): GamepadButton? = values().firstOrNull { it.keyCode == keyCode }
@@ -44,10 +43,14 @@ enum class GamepadButton(val keyCode: Int, val label: String) {
 enum class GamepadAxis(val axisCodes: IntArray, val label: String) {
     LEFT_X(intArrayOf(MotionEvent.AXIS_X), "左摇杆 X"),
     LEFT_Y(intArrayOf(MotionEvent.AXIS_Y), "左摇杆 Y"),
+    // 右摇杆：多数手柄走 AXIS_RX/RY；部分 ROM（如 vivo + Xbox）映射为 AXIS_Z/RZ。
+    // 与扳机共用轴码时由 GamepadManager 按 MotionRange 量程区分（摇杆 -1~1，扳机 0~1）。
     RIGHT_X(intArrayOf(MotionEvent.AXIS_RX, MotionEvent.AXIS_Z), "右摇杆 X"),
     RIGHT_Y(intArrayOf(MotionEvent.AXIS_RY, MotionEvent.AXIS_RZ), "右摇杆 Y"),
-    L_TRIGGER(intArrayOf(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE), "左扳机"),
-    R_TRIGGER(intArrayOf(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS), "右扳机"),
+    // 扳机：PS/Switch 走 AXIS_LTRIGGER/RTRIGGER（0~1）；部分手柄走 AXIS_Z/RZ 或 GAS/BRAKE。
+    // 候选轴按顺序读取，配合量程判定，避免把摇杆轴误当扳机。
+    L_TRIGGER(intArrayOf(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_Z, MotionEvent.AXIS_BRAKE), "左扳机"),
+    R_TRIGGER(intArrayOf(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_RZ, MotionEvent.AXIS_GAS), "右扳机"),
     HAT_X(intArrayOf(MotionEvent.AXIS_HAT_X), "方向键 X"),
     HAT_Y(intArrayOf(MotionEvent.AXIS_HAT_Y), "方向键 Y"),
 }
@@ -64,6 +67,10 @@ enum class ButtonRole(val label: String) {
     OFF("关"),
     /** 按下触发宏（对应 MACRO） */
     MACRO("触发宏"),
+    /** 回中摇杆正向：按下触发 +100（对应 SPRING 的 POSITIVE） */
+    POSITIVE("正向"),
+    /** 回中摇杆反向：按下触发 -100（对应 SPRING 的 NEGATIVE） */
+    NEGATIVE("反向"),
 }
 
 /** 轴绑定语义 */
@@ -74,10 +81,14 @@ enum class AxisRole(val label: String) {
     Y("Y 轴"),
     /** 单一数值（SLIDER 0~100 / SPRING -100~100） */
     VALUE("数值"),
-    /** 合成轴正方向（TRIGGER_PAIR：如左扳机 → 前进） */
+    /** 合成轴正方向（回中摇杆的双扳机合成：如左扳机 → 前进） */
     POSITIVE("正向"),
-    /** 合成轴反方向（TRIGGER_PAIR：如右扳机 → 后退） */
+    /** 合成轴反方向（回中摇杆的双扳机合成：如右扳机 → 后退） */
     NEGATIVE("反向"),
+    /** 非线性按键组件绑定扳机轴：按下=点击/长按（对应 BUTTON/TOGGLE/MACRO） */
+    TRIGGER("按下触发"),
+    /** 回中摇杆绑定摇杆轴：读取摇杆单轴位移映射 -100~100（横向读 X、竖向读 Y） */
+    STICK("摇杆"),
 }
 
 data class GamepadButtonBinding(

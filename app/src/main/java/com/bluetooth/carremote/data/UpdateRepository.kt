@@ -3,8 +3,10 @@ package com.bluetooth.carremote.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.bluetooth.carremote.BuildConfig
@@ -22,31 +24,34 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** GitHub 更新：是否有新提交由主分支最新 commit 与编译时写入的 commit 对比决定 */
+/** GitHub 更新：仅当发布新版本 release（tag 版本号高于当前应用版本）时提示更新 */
 object UpdateRepository {
     private const val OWNER = "dcybit"
     private const val REPO = "bluetooth-remote-assistant"
     const val REPO_URL = "https://github.com/$OWNER/$REPO"
+    const val AUTHOR = OWNER
 
     data class Info(
-        val sha: String,
-        val message: String,
+        val version: String,
+        val name: String,
+        val body: String,
         val date: String,
         val apkUrl: String?,
     )
 
-    suspend fun latest(): Info = withContext(Dispatchers.IO) {
-        // /commits 返回 JSON 数组（非对象），必须用 JSONArray 解析
-        val arr = getJsonArray("/repos/$OWNER/$REPO/commits?per_page=1")
-        val commit = arr.optJSONObject(0) ?: throw IOException("empty commit list")
-        val detail = commit.optJSONObject("commit") ?: throw IOException("missing commit detail")
-        Info(
-            sha = commit.optString("sha"),
-            message = detail.optString("message").lineSequence().firstOrNull().orEmpty()
-                .ifBlank { "No commit message" },
-            date = detail.optJSONObject("committer")?.optString("date")?.take(10).orEmpty(),
-            apkUrl = runCatching { latestReleaseApk() }.getOrNull(),
-        )
+    /**
+     * 查找可更新的 release：遍历最新若干 release，返回第一个 tag 为有效版本号
+     * 且高于当前应用版本的 release；无则返回 null。
+     */
+    suspend fun checkForUpdate(): Info? = withContext(Dispatchers.IO) {
+        val arr = getJsonArray("/repos/$OWNER/$REPO/releases?per_page=30")
+        for (i in 0 until arr.length()) {
+            val release = arr.getJSONObject(i)
+            val tag = release.optString("tag_name").orEmpty()
+            if (!isNewerThan(tag, BuildConfig.VERSION_NAME)) continue
+            return@withContext infoFrom(release, tag, findApk(release))
+        }
+        null
     }
 
     suspend fun download(context: Context, url: String): File = withContext(Dispatchers.IO) {
@@ -69,24 +74,38 @@ object UpdateRepository {
         file
     }
 
+    /** 发起安装：Android 8+ 未授权「安装未知应用」时先引导用户开启 */
     fun install(context: Context, file: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            openInstallPermissionSettings(context)
+            return
+        }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
     }
 
     fun openRepo(context: Context) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
     }
 
-    private fun latestReleaseApk(): String? {
-        val release = getJsonObject("/repos/$OWNER/$REPO/releases/latest")
+    private fun infoFrom(release: JSONObject, tag: String, apkUrl: String?): Info = Info(
+        version = tag,
+        name = release.optString("name").ifBlank { tag },
+        body = release.optString("body").orEmpty(),
+        date = release.optString("published_at").take(10),
+        apkUrl = apkUrl,
+    )
+
+    private fun findApk(release: JSONObject): String? {
         val assets = release.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
@@ -95,6 +114,37 @@ object UpdateRepository {
             }
         }
         return null
+    }
+
+    private fun openInstallPermissionSettings(context: Context) {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    /** tag 是否高于当前版本：需为含数字的有效版本号（跳过「auto」等无版本号 tag） */
+    private fun isNewerThan(tag: String, current: String): Boolean {
+        val v = normalizeTag(tag)
+        if (v.isEmpty() || v.none { it.isDigit() }) return false
+        return compareVersion(v, current) > 0
+    }
+
+    private fun normalizeTag(tag: String): String =
+        tag.trim().removePrefix("v").removePrefix("V").trimStart('.', ' ')
+
+    /** 语义化版本比较：按数字段逐段比较，缺失段视为 0；a > b 返回正数 */
+    private fun compareVersion(a: String, b: String): Int {
+        val pa = a.split('.', '-', '+').mapNotNull { it.trim().toIntOrNull() }
+        val pb = b.split('.', '-', '+').mapNotNull { it.trim().toIntOrNull() }
+        val n = maxOf(pa.size, pb.size)
+        for (i in 0 until n) {
+            val x = pa.getOrElse(i) { 0 }
+            val y = pb.getOrElse(i) { 0 }
+            if (x != y) return x.compareTo(y)
+        }
+        return 0
     }
 
     private fun getJsonObject(path: String): JSONObject = JSONObject(httpGet(path))
@@ -121,7 +171,7 @@ object UpdateRepository {
     }
 }
 
-/** 自动更新：开关打开时立即检查，此后每 30 分钟检查一次 GitHub 新提交 */
+/** 自动更新：开关打开时立即检查，此后每 30 分钟检查一次 GitHub 新 release */
 object UpdateManager {
     private const val INTERVAL_MS = 30L * 60 * 1000
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -147,18 +197,17 @@ object UpdateManager {
     }
 
     private suspend fun autoCheck(context: Context) {
-        val info = UpdateRepository.latest()
-        if (info.sha == BuildConfig.GIT_COMMIT) return
-        if (SettingsRepo.seenUpdateSha.value == info.sha) return
+        val info = UpdateRepository.checkForUpdate() ?: return
+        if (SettingsRepo.seenUpdateVersion.value == info.version) return
         val url = info.apkUrl
         if (url == null) {
-            SettingsRepo.setSeenUpdateSha(info.sha)
-            toast(context, "发现新提交，但最新 Release 暂无 APK")
+            SettingsRepo.setSeenUpdateVersion(info.version)
+            toast(context, "发现新版本 ${info.version}，但最新 Release 暂无 APK")
             return
         }
         val file = UpdateRepository.download(context, url)
         UpdateRepository.install(context, file)
-        SettingsRepo.setSeenUpdateSha(info.sha)
+        SettingsRepo.setSeenUpdateVersion(info.version)
     }
 
     private fun toast(context: Context, text: String) {

@@ -44,9 +44,9 @@ object SettingsRepo {
     private val _autoUpdate = MutableStateFlow(false)
     val autoUpdate: StateFlow<Boolean> = _autoUpdate
 
-    /** 已提示过自动更新的提交，避免重复安装 */
-    private val _seenUpdateSha = MutableStateFlow("")
-    val seenUpdateSha: StateFlow<String> = _seenUpdateSha
+    /** 已提示过自动更新的 release 版本号，避免重复安装 */
+    private val _seenUpdateVersion = MutableStateFlow("")
+    val seenUpdateVersion: StateFlow<String> = _seenUpdateVersion
 
     /** 调试页快捷指令，可自定义增删 */
     private val _debugQuickCommands = MutableStateFlow(defaultQuickCommands)
@@ -98,7 +98,7 @@ object SettingsRepo {
         _showHex.value = prefs.getBoolean("showHex", false)
         _autoReconnect.value = prefs.getBoolean("autoReconnect", true)
         _autoUpdate.value = prefs.getBoolean("autoUpdate", false)
-        _seenUpdateSha.value = prefs.getString("seenUpdateSha", "") ?: ""
+        _seenUpdateVersion.value = prefs.getString("seenUpdateVersion", "") ?: ""
         _dpad1.value = parseDpad(prefs.getString("dpad1", null)) ?: DpadConfig(up = "F", down = "B", left = "L", right = "R", center = "S")
         _dpad2.value = parseDpad(prefs.getString("dpad2", null)) ?: DpadConfig(up = "f", down = "b", left = "l", right = "r", center = "s")
         _extraButtons.value = parseExtras(prefs.getString("extras", null))
@@ -123,7 +123,7 @@ object SettingsRepo {
     fun setShowHex(v: Boolean) = putBool("showHex", v) { _showHex.value = v }
     fun setAutoReconnect(v: Boolean) = putBool("autoReconnect", v) { _autoReconnect.value = v }
     fun setAutoUpdate(v: Boolean) = putBool("autoUpdate", v) { _autoUpdate.value = v }
-    fun setSeenUpdateSha(v: String) = put("seenUpdateSha", v) { _seenUpdateSha.value = v }
+    fun setSeenUpdateVersion(v: String) = put("seenUpdateVersion", v) { _seenUpdateVersion.value = v }
     fun setDpad1(v: DpadConfig) = put("dpad1", dpadToJson(v).toString()) { _dpad1.value = v }
     fun setDpad2(v: DpadConfig) = put("dpad2", dpadToJson(v).toString()) { _dpad2.value = v }
     fun setExtraButtons(v: List<ExtraButton>) = put("extras", extrasToJson(v).toString()) { _extraButtons.value = v }

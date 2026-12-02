@@ -145,6 +145,7 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem(L10n.text("h43n", language), L10n.text("h43d", language), Icons.Filled.ContentCopy))
             HelpRow(HelpItem(L10n.text("h44n", language), L10n.text("h44d", language), Icons.Filled.Delete))
             HelpRow(HelpItem(L10n.text("h45n", language), L10n.text("h45d", language), symbol = "✓"))
+            HelpRow(HelpItem(L10n.text("h59n", language), L10n.text("h59d", language), Icons.Filled.SportsEsports))
         }
         Spacer(Modifier.height(10.dp))
 
@@ -154,7 +155,7 @@ fun HelpScreen(nav: NavController) {
             HelpRow(HelpItem(L10n.text("h48n", language), L10n.text("h48d", language), Icons.Filled.Delete))
             HelpRow(HelpItem(L10n.text("h49n", language), L10n.text("h49d", language), symbol = "M"))
             HelpRow(HelpItem(L10n.text("h50n", language), L10n.text("h50d", language), symbol = "U"))
-            HelpRow(HelpItem(L10n.text("h51n", language), L10n.text("h51d", language), symbol = "文"))
+            HelpRow(HelpItem(L10n.text("h51n", language), L10n.text("h51d", language), symbol = if (language == "en") "A" else "文"))
             HelpRow(HelpItem(L10n.text("h52n", language), L10n.text("h52d", language), Icons.Filled.Settings))
         }
         Spacer(Modifier.height(10.dp))
