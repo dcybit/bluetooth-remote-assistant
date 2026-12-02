@@ -2,7 +2,7 @@
 
 - 审查范围：`app/src` 全部 Kotlin 源码（44 个文件）、`AndroidManifest.xml`、Gradle 构建脚本与资源配置
 - 审查方式：核心逻辑逐文件精读 + UI 大文件交叉核对（Data / ViewModel / Bluetooth / Gamepad 层与 Compose 界面）
-- 修复结果：修复高/中/低危问题共 20+ 处，单元测试 29/29 通过，`assembleRelease` 构建成功
+- 修复结果：修复高/中/低危问题共 29 处，单元测试 29/29 通过，`assembleRelease` 构建成功
 
 ---
 
@@ -47,6 +47,10 @@
 | 23 | `LogFileRepo.kt` | 日志文件名精确到秒，同秒保存互相覆盖 | 时间戳加毫秒 `-SSS` |
 | 24 | `Joystick.kt` | `maxR` 无下限保护，极小尺寸可能除零 | `coerceAtLeast(1f)` |
 | 25 | `DebugScreen.kt` | 脚本间隔允许负数被静默当作无间隔 | `coerceAtLeast(0L)` |
+| 26 | `UpdateRepository.kt` | 自动更新未授权「安装未知应用」时也把版本标记为「已见」，之后不再提示 | `install` 改为返回是否真正拉起安装器，仅在成功后标记已见 |
+| 27 | `Joystick.kt` | 独立摇杆组件为死代码（控制页已用 `RuntimeJoystick`），且拖动起点处理有缺陷 | 删除整个文件，消除死代码 |
+| 28 | `DebugScreen.kt` | 自动滚动 `LaunchedEffect` 未把搜索词纳入 key，闭包可能引用过期列表 | key 加入 `keyword` |
+| 29 | `README.md` | JDK 要求说明与构建配置（toolchain 21）不一致 | 修正为「JDK 17 及以上」，并补充 `--no-build-cache` 可复现构建指引 |
 
 ### 构建 / 可复现性说明
 
@@ -73,7 +77,5 @@
 
 ## 三、仍需人工关注的事项（未改动，避免扩大范围）
 
-1. `UpdateManager.autoCheck`：下载后若未授权「安装未知应用」会打开设置页，但已把该版本标记为「已见」，不会二次提示。
-2. `BleTransport.processNext`：`writeCharacteristic` 返回 true 但 `onCharacteristicWrite` 不回调时写队列会停摆（BLE 协议层固有限制，需设备侧配合）。
-3. 独立 `Joystick.kt` 的 `onDragStart` 会把把手强制重置到中心（该组件疑似未被 ControlCanvas 使用）。
-4. `DebugScreen` 自动滚动 `LaunchedEffect` 的关键字/列表内容未纳入 key（仅影响滚动贴底时机，非功能错误）。
+1. `BleTransport.processNext`：`writeCharacteristic` 返回 true 但 `onCharacteristicWrite` 不回调时写队列会停摆。属 BLE 协议层固有限制（连接断开时会触发 `onConnectionStateChange` 收尾），若需更激进的处理可加写超时看门狗，但需在真机上验证避免重复写入。
+2. 仓库根目录存在未跟踪的调试脚本 `tools/com7_listener.py`（非应用源码），如属有意保留的工具可自行决定是否纳入版本管理。
