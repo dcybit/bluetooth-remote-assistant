@@ -171,8 +171,9 @@ fun DebugScreen(nav: NavController) {
         }
     }
 
-    // 自动滚动：仅在“跟随”开启时贴底，避免查看历史时被新数据拽走
-    LaunchedEffect(autoScroll, filter, visible.size) {
+    // 自动滚动：仅在“跟随”开启时贴底，避免查看历史时被新数据拽走。
+    // keyword 也纳入 key：搜索词变化但结果条数不变时，闭包需引用最新 visible 列表
+    LaunchedEffect(autoScroll, filter, keyword, visible.size) {
         if (!autoScroll || visible.isEmpty()) return@LaunchedEffect
         listState.scrollToItem(visible.lastIndex)
         // 键盘收起/展开会改变可视高度，此时也需要重新贴底

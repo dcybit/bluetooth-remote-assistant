@@ -71,7 +71,7 @@
 ## 编译
 
 ### 环境要求
-- JDK 17（Android Gradle Plugin 8.7.x 不支持 JDK 21+ 的完整构建链）
+- JDK 17 及以上（项目 toolchain 配置为 JDK 21，已用 JDK 21 验证构建；AGP 8.7.x 要求 JDK 17+）
 - Android SDK Platform 36、Build-Tools 34.0.0 及以上
 - Gradle 8.14.7（随仓库自带 Wrapper）
 
@@ -91,6 +91,13 @@ sdk.dir=D\:\\env\\Android\\Sdk
 # 发布包
 ./gradlew assembleRelease
 ```
+
+> 为保证可复现构建，建议加 `--no-build-cache`（全局 Gradle 构建缓存可能残留与当前源码
+> 不一致的陈旧产物，极端情况下会导致单测出现 `NoSuchMethodError`）：
+> ```bash
+> ./gradlew clean testDebugUnitTest --no-build-cache
+> ./gradlew assembleRelease --no-build-cache
+> ```
 
 产物输出：
 - `app/build/outputs/apk/debug/app-debug.apk`

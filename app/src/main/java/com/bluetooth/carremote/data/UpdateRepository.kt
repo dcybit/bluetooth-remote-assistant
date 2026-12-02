@@ -74,20 +74,23 @@ object UpdateRepository {
         file
     }
 
-    /** 发起安装：Android 8+ 未授权「安装未知应用」时先引导用户开启 */
-    fun install(context: Context, file: File) {
+    /**
+     * 发起安装：Android 8+ 未授权「安装未知应用」时先引导用户开启。
+     * @return true 表示安装器已被拉起；false 表示因缺少权限等原因未真正发起安装
+     */
+    fun install(context: Context, file: File): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
             openInstallPermissionSettings(context)
-            return
+            return false
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 
     fun openRepo(context: Context) {
@@ -206,8 +209,10 @@ object UpdateManager {
             return
         }
         val file = UpdateRepository.download(context, url)
-        UpdateRepository.install(context, file)
-        SettingsRepo.setSeenUpdateVersion(info.version)
+        // 仅当安装器被真正拉起后才标记「已见」，否则（如未授权安装未知应用）下次继续提示
+        if (UpdateRepository.install(context, file)) {
+            SettingsRepo.setSeenUpdateVersion(info.version)
+        }
     }
 
     private fun toast(context: Context, text: String) {
