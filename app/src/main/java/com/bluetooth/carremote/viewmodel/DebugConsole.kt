@@ -178,7 +178,8 @@ object DebugConsole {
     private fun doSendText(text: String) {
         val suffix = SettingsRepo.newLineMode.value.suffix
         val payload = (text + suffix).toByteArray(SettingsRepo.textEncoding.value.charset)
-        val ok = BluetoothManager.send(text)
+        // 直接用 sendRaw 发送 payload，避免 send(text) 内部再加 suffix 导致双重换行
+        val ok = BluetoothManager.sendRaw(payload)
         addEntry(DebugDir.TX, text, payload, failed = !ok)
         if (!ok) appendSystem(L10n.text("sys_send_fail", SettingsRepo.language.value))
     }
