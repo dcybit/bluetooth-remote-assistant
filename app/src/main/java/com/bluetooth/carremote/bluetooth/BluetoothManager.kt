@@ -450,11 +450,21 @@ object BluetoothManager : TransportCallback {
                 _connectedAddress.value = pendingAddress.orEmpty()
             }
             ConnectionState.FAILED -> {
-                // 用户主动连接（非强制类型）且允许跨类型时，双向回退一次；自动重连不跨类型
-                if (!triedFallback && forceTransport == TransportType.UNKNOWN && allowCrossFallback) {
+                // 回退规则：
+                // - BLE→CLASSIC：始终允许（BLE 连不上经典大概率能成；经典模块会接受 GATT
+                //   连接但发不出数据，此时 FAILED 是因为找不到可写特征，回退经典是正确选择）
+                // - CLASSIC→BLE：仅在 allowCrossFallback=true 时允许（防止 HC-05 这类经典模块
+                //   被名称关键词强信号锁死后错误地尝试 BLE）
+                val type = currentTransport?.type
+                val canFallback = !triedFallback && forceTransport == TransportType.UNKNOWN && when (type) {
+                    TransportType.BLE -> true
+                    TransportType.CLASSIC -> allowCrossFallback
+                    else -> false
+                }
+                if (canFallback) {
                     triedFallback = true
                     val addr = pendingAddress ?: return
-                    when (currentTransport?.type) {
+                    when (type) {
                         TransportType.BLE -> {
                             log("BLE 连接失败，尝试经典 SPP…")
                             currentTransport?.close()
