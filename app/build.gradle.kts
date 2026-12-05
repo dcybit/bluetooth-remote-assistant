@@ -19,8 +19,8 @@ android {
         applicationId = "com.bluetooth.carremote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.1"
+        versionCode = 8
+        versionName = "2.2"
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     }
 
