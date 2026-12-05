@@ -89,8 +89,9 @@ object ModuleRegistry {
             bleService = SVC_FFE0, bleWrite = CHR_FFE1, bleNotify = CHR_FFE1,
         ),
         ModuleProfile(
-            "JDY-31", "JDY-31/31B/33 (FFE0/FFE1)", TransportType.BLE,
-            nameTokens = listOf("JDY-31B", "JDY31B", "JDY-31", "JDY31", "JDY-33", "JDY33", "JDY"),
+            "JDY-31", "JDY-31/31B/33 (BLE优先, Classic可回退)", TransportType.BLE,
+            nameTokens = listOf("JDY-31B", "JDY31B", "JDY-31", "JDY31", "JDY-33", "JDY33"),
+            classicSppUuid = SPP_CLASSIC_UUID,
             bleService = SVC_FFE0, bleWrite = CHR_FFE1, bleNotify = CHR_FFE1,
         ),
         ModuleProfile(

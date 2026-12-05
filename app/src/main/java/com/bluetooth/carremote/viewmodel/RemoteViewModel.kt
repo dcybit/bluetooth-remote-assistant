@@ -1,5 +1,6 @@
 package com.bluetooth.carremote.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bluetooth.carremote.bluetooth.BluetoothManager
@@ -60,6 +61,7 @@ class RemoteViewModel : ViewModel() {
 
     /** 供自定义控件画布调用：发送指令并参与录制 */
     fun sendCommand(text: String) {
+        Log.d("RemoteViewModel", "sendCommand called: '$text'")
         if (text.isEmpty()) return
         doSend(text)
     }
@@ -78,7 +80,12 @@ class RemoteViewModel : ViewModel() {
     private fun doSend(text: String) {
         if (text.isEmpty()) return
         if (_recording.value) recordStep(text)
-        if (!BluetoothManager.send(text)) _toast.value = L10n.text("toast_not_connected", SettingsRepo.language.value)
+        val ok = BluetoothManager.send(text)
+        // 每次发送都记录到 DebugConsole，便于在调试 tab 查看
+        val suffix = com.bluetooth.carremote.data.SettingsRepo.newLineMode.value.suffix
+        val payload = (text + suffix).toByteArray(Charsets.UTF_8)
+        com.bluetooth.carremote.viewmodel.DebugConsole.injectTx(text, payload, failed = !ok)
+        if (!ok) _toast.value = L10n.text("toast_not_connected", SettingsRepo.language.value)
     }
 
     fun startRecording() {

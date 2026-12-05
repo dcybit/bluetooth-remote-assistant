@@ -299,6 +299,11 @@ object DebugConsole {
         flushJob = null
     }
 
+    /** 供遥控画布等其他模块注入 TX 记录，便于在调试 tab 统一查看 */
+    fun injectTx(text: String, data: ByteArray, failed: Boolean = false) {
+        addEntry(DebugDir.TX, text, data, failed)
+    }
+
     /** 导出当前全部日志，用于复制/分享 */
     fun snapshot(): String {
         val hex = SettingsRepo.showHex.value

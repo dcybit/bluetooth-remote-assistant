@@ -2,6 +2,7 @@ package com.bluetooth.carremote.ui.remote
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -406,41 +407,14 @@ private fun canSend(lastSend: Long, rateMs: Long): Pair<Boolean, Long> {
 @Composable
 private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
     val language by SettingsRepo.language.collectAsState()
-    var pressed by remember(c.id) { mutableStateOf(false) }
-
-    // 按住即发送：按下立即发送一次，持续按住按 rateMs 节流重复发送，松手立即停止
-    LaunchedEffect(pressed, c.cmd, c.cmdLong, c.rateMs) {
-        if (!pressed) return@LaunchedEffect
-        val cmdText = c.cmdLong.ifEmpty { c.cmd }
-        if (cmdText.isEmpty()) return@LaunchedEffect
-        val rate = c.rateMs.coerceAtLeast(20L)
-        onSend(cmdText)
-        while (isActive) {
-            delay(rate)
-            onSend(cmdText)
-        }
-    }
+    val latestSend by rememberUpdatedState(onSend)
 
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
-            .background(if (pressed) Color(0xFF2E4636) else Color(0xFF222222))
-            .pointerInput(c.id) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    pressed = true
-                    val pointerId = down.id
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        if (!change.pressed) {
-                            change.consume()
-                            break
-                        }
-                        change.consume()
-                    }
-                    pressed = false
-                }
+            .background(Color(0xFF222222))
+            .clickable {
+                val cmdText = c.cmdLong.ifEmpty { c.cmd }
+                if (cmdText.isNotEmpty()) latestSend(cmdText)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -458,17 +432,18 @@ private fun RuntimeToggle(c: ControlComponent, onSend: (String) -> Unit) {
     // 避免手柄切换后 UI 仍显示旧状态。
     val gamepadInput by GamepadManager.activeInput.collectAsState()
     val on = gamepadInput.toggleStates[c.id] ?: false
-    val currentOn by rememberUpdatedState(on)
+    val latestOn by rememberUpdatedState(on)
+    val latestSend by rememberUpdatedState(onSend)
+    val latestCmd by rememberUpdatedState(c.cmd)
+    val latestCmdLong by rememberUpdatedState(c.cmdLong)
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
             .background(if (on) Color(0xFF1F3A2A) else Color(0xFF222222))
-            .pointerInput(c.id) {
-                detectTapGestures {
-                    val nextOn = !currentOn
-                    GamepadManager.setToggleState(c.id, nextOn)
-                    val text = if (nextOn) c.cmd else c.cmdLong
-                    if (text.isNotEmpty()) onSend(text)
-                }
+            .clickable {
+                val nextOn = !latestOn
+                GamepadManager.setToggleState(c.id, nextOn)
+                val text = if (nextOn) latestCmd else latestCmdLong
+                if (text.isNotEmpty()) latestSend(text)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -495,6 +470,8 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
     var knob by remember(c.id) { mutableStateOf(Offset.Zero) }
     /** 非固定模式下的临时圆心；null 表示圆形处于组件原处 */
     var anchor by remember(c.id) { mutableStateOf<Offset?>(null) }
+    /** 记录当前拖动过程中的"圆心"（fixed 时 = home，非 fixed 时 = 按下位置） */
+    var dragCenter by remember(c.id) { mutableStateOf(Offset.Zero) }
     /** 是否正在被手指拖动：拖动期间不让手柄输入覆盖把手位置 */
     var dragging by remember(c.id) { mutableStateOf(false) }
     val density = LocalDensity.current
@@ -514,22 +491,30 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
         }
     }
 
+    val latestCmd by rememberUpdatedState(c.cmd)
+    val latestRate by rememberUpdatedState(c.rateMs)
+
     /** 圆内原样返回，圆外按"圆心→手指"方向投影到边界 */
     fun clampToMaxR(v: Offset): Offset {
         val len = v.getDistance()
         return if (len > maxR && len > 0f) v * (maxR / len) else v
     }
 
+    fun buildJoystickCmdLocal(x: Int, y: Int): String {
+        val tpl = latestCmd.ifEmpty { "{x},{y}" }
+        return tpl.replace("{x}", x.toString()).replace("{y}", y.toString())
+    }
+
     fun sendOnce(v: Offset) {
-        val (ok, now) = canSend(lastSend, c.rateMs)
-        if (!ok) return
+        val now = System.currentTimeMillis()
+        if (now - lastSend < latestRate.coerceAtLeast(20L)) return
         lastSend = now
         if (v.getDistance() <= deadPx) {
-            onSend(buildJoystickCmd(c, 0, 0))
+            onSend(buildJoystickCmdLocal(0, 0))
         } else {
             val nx = (v.x / maxR * 100f).roundToInt().coerceIn(-100, 100)
             val ny = (-v.y / maxR * 100f).roundToInt().coerceIn(-100, 100)
-            onSend(buildJoystickCmd(c, nx, ny))
+            onSend(buildJoystickCmdLocal(nx, ny))
         }
     }
 
@@ -551,37 +536,35 @@ private fun RuntimeJoystick(c: ControlComponent, onSend: (String) -> Unit) {
         }
         Box(
             Modifier.fillMaxSize().pointerInput(c.id, c.fixed) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    dragging = true
-                    val home = Offset(size.width / 2f, size.height / 2f)
-                    // 固定模式：圆心固定在组件中心；非固定模式：整个摇杆瞬移到手指处
-                    val center = if (c.fixed) home else down.position
-                    anchor = if (c.fixed) null else center
-                    knob = clampToMaxR(down.position - center)
-                    lastSend = 0L   // 重置节流计时，按下立即发一次
-                    sendOnce(knob)
-
-                    val pointerId = down.id
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        if (!change.pressed) {
-                            change.consume()
-                            break
-                        }
-                        change.consume()
-                        knob = clampToMaxR(change.position - center)
+                val home = Offset(size.width / 2f, size.height / 2f)
+                detectDragGestures(
+                    onDragStart = { pos ->
+                        dragging = true
+                        val center = if (c.fixed) home else pos
+                        dragCenter = center
+                        anchor = if (c.fixed) null else center
+                        knob = clampToMaxR(pos - center)
+                        lastSend = 0L
                         sendOnce(knob)
-                    }
-
-                    // 松手：把手回中、圆形回原处，并发送归零指令
-                    knob = Offset.Zero
-                    anchor = null
-                    dragging = false
-                    onSend(buildJoystickCmd(c, 0, 0))
-                }
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        knob = clampToMaxR(change.position - dragCenter)
+                        sendOnce(knob)
+                    },
+                    onDragEnd = {
+                        knob = Offset.Zero
+                        anchor = null
+                        dragging = false
+                        onSend(buildJoystickCmdLocal(0, 0))
+                    },
+                    onDragCancel = {
+                        knob = Offset.Zero
+                        anchor = null
+                        dragging = false
+                        onSend(buildJoystickCmdLocal(0, 0))
+                    },
+                )
             },
         )
     }

@@ -103,9 +103,12 @@ object ProfileRepo {
             landscape = true,
             builtin = true,
             components = listOf(
-                ControlComponent(newIdForComponent(), ControlKind.SPRING_H, "横向回中", "X {x}", x = 0.25f, y = 0.3f, size = 120),
-                ControlComponent(newIdForComponent(), ControlKind.SPRING_V, "纵向回中", "Y {y}", x = 0.75f, y = 0.3f, size = 120),
+                ControlComponent(newIdForComponent(), ControlKind.SPRING_H, "横向回中", "X {v}", x = 0.25f, y = 0.3f, size = 120),
+                ControlComponent(newIdForComponent(), ControlKind.SPRING_V, "纵向回中", "Y {v}", x = 0.75f, y = 0.3f, size = 120),
                 ControlComponent(newIdForComponent(), ControlKind.SLIDER_H, "亮度", "L {v}", x = 0.5f, y = 0.72f, size = 140),
+                ControlComponent(newIdForComponent(), ControlKind.TOGGLE, "LED", "LED_ON", "LED_OFF", x = 0.5f, y = 0.12f, size = 96),
+                ControlComponent(newIdForComponent(), ControlKind.BUTTON, "鸣笛", "BEEP", x = 0.12f, y = 0.72f, size = 96),
+                ControlComponent(newIdForComponent(), ControlKind.BUTTON, "闪灯", "FLASH", x = 0.88f, y = 0.72f, size = 96),
             ),
         ),
     )
