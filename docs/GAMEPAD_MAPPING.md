@@ -526,7 +526,39 @@ enum class ControlKind {
 
 **其余关键决策**：
 - 手柄按键/轴事件与学习超时均调度在主线程（`Handler(Looper.getMainLooper())`），`GamepadManager` 内部可变状态无需加锁。
-- 按钮角色 `TRIGGER` 目前「按下发送一次」，未实现长按重复发送；如需与触摸按钮对齐，可复用 `rateMs` 在 `attach` 期间启停重复协程（后续增强）。
+- 按钮角色 `TRIGGER` 已与触摸按钮对齐：按下立即发送，按住按组件 `rateMs` 节流重复发送，松开停止（`startButtonRepeat` / `stopButtonRepeat`）。系统按键重复事件（`repeatCount > 0`）一律忽略，避免开关/宏类组件被反复触发。
 - 摇杆把手跟随通过 `LaunchedEffect` 订阅 `ActiveInputState.joystickValues` 注入外部值，与触摸共用同一 `knob` 状态。
 
 **验证结果**：`./gradlew :app:compileDebugKotlin` 通过（BUILD SUCCESSFUL）。真机多手柄（Xbox/PS/Switch Pro/安卓 HID）的按键/摇杆/扳机/方向键四类输入，以及 SPP/BLE 模块端到端发送，需在设备环境进一步验证。
+
+### 11.1 手柄摇杆回中漂移修复（2026-12-06）
+
+**现象**：手柄已连接、摇杆已回中（中立位置）时，手机端 360° 虚拟摇杆仍有轻微偏移，并持续向蓝牙模块发送摇杆指令。
+
+**根因**（与第 8.5 节「摇杆套用死区」的设计不符）：
+1. `GamepadManager.updateAxis` 直接把归一化值乘 100 输出，**没有应用死区**。手柄摇杆是电位器/霍尔元件，物理回中后原始值仍有 ±1%~5% 的残余偏移，被原样放大成 ±1~5；
+2. 连续量发送只做了 `rateMs` 节流、**没有中立值判定**。手柄静止时系统仍可能持续派发带微小抖动的 `MotionEvent`，于是按节流间隔反复重发同一帧偏移值。
+
+**修复**：
+- 新增 `GamepadAxisMath`（纯逻辑）：原始值 → 按 MotionRange 归一化 → 死区 → 百分比。摇杆/回中轴死区 8%，死区外线性重映射，推到边缘仍是 ±100（不损失最大幅度）；扳机等绝对量死区 5%；
+- 新增 `ContinuousSendGate`：非中立值按 `rateMs` 节流持续发送（保持推杆手感）；中立值仅在「从非中立回落」时补发一次，之后完全静默；
+- `updateAxis / publishSpring` 统一走上述两层；`detach` 时重置闸门状态。
+
+**验证**：`GamepadAxisMathTest`（9 项）覆盖静止偏移归零、满量程保持、方向与单调性、非对称量程、异常量程、扳机松开偏移；`ContinuousSendGateTest`（8 项）覆盖静止事件零发送、回中只补发一次、回中后再次推动仍响应、组件间隔离。`./gradlew :app:testDebugUnitTest --no-build-cache` 全部通过。
+
+### 11.2 按钮长按持续发送修复（2026-12-06）
+
+**现象**：自定义遥控页的按钮按住不动只发送一次指令，不会持续发送；手柄按键（角色 `TRIGGER`）同样只在按下瞬间发送一次。
+
+**根因**：
+1. `60dc334` 为规避部分 ROM 上自定义手势不触发的问题，把 `RuntimeButton` 改成了 `clickable`——`clickable` 的 `onClick` 只在抬手时回调一次，无法表达“按住持续发送”；
+2. `GamepadManager.fireButtonDown` 的 `ButtonRole.TRIGGER` 只有一次性 `send()`，未使用已有的 `startButtonRepeat` 长按定时器。
+
+**修复**：
+- `RuntimeButton` 改用 `detectTapGestures(onPress)`（与宏按钮同款、本机 Compose 可用）记录按下/松开，`LaunchedEffect(pressed)` 在按下时立即发送并按组件 `rateMs` 循环重复，松手/取消即取消协程；同时恢复按下态高亮；
+- `GamepadManager`：`ButtonRole.TRIGGER` 复用 `startButtonRepeat`（按下立即发送 + `rateMs` 定时重发），`fireButtonUp` 统一 `stopButtonRepeat`；`handleKeyEvent` 忽略系统 `repeatCount > 0` 的重复按下事件，避免开关/宏组件被反复触发；
+- 配置面板为 `BUTTON` 增加「发送节流间隔」滑块（20~300 ms，默认 60 ms，复用已持久化的 `rateMs`，旧配置无需迁移）；组件说明文案同步更新。
+
+**验证**：`./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-build-cache` 通过；长按重复间隔与松手停止需在真机触摸/手柄环境确认。
+
+

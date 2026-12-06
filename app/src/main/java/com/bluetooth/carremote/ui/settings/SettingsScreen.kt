@@ -126,9 +126,17 @@ fun SettingsScreen(nav: androidx.navigation.NavController) {
                 val file = withContext(Dispatchers.IO) { UpdateRepository.download(context, url) }
                 UpdateRepository.install(context, file)
             }
-            if (result.isFailure) {
-                Toast.makeText(context, L10n.text("set_download_fail", language) + (result.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
-            }
+            result.fold(
+                onSuccess = { installed ->
+                    // install 返回 false：多半是未开启「安装未知应用」权限，已跳转系统设置
+                    if (!installed) {
+                        Toast.makeText(context, L10n.text("set_install_permission", language), Toast.LENGTH_LONG).show()
+                    }
+                },
+                onFailure = {
+                    Toast.makeText(context, L10n.text("set_download_fail", language) + (it.message ?: ""), Toast.LENGTH_LONG).show()
+                },
+            )
         }
     }
 

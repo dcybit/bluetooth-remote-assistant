@@ -404,17 +404,45 @@ private fun canSend(lastSend: Long, rateMs: Long): Pair<Boolean, Long> {
     return (now - lastSend >= rateMs) to now
 }
 
+/**
+ * 按钮：按下立即发送一次；持续按住按 [ControlComponent.rateMs] 节流重复发送；松手立即停止。
+ *
+ * 手势用 `detectTapGestures(onPress)` 显式区分按下/松开（与宏按钮一致，本机 Compose 可用），
+ * 不用 `clickable`（只在抬手时触发一次，无法持续发送）。
+ */
 @Composable
 private fun RuntimeButton(c: ControlComponent, onSend: (String) -> Unit) {
     val language by SettingsRepo.language.collectAsState()
     val latestSend by rememberUpdatedState(onSend)
+    val latestCmd by rememberUpdatedState(c.cmd)
+    val latestCmdLong by rememberUpdatedState(c.cmdLong)
+    val latestRate by rememberUpdatedState(c.rateMs)
+    var pressed by remember(c.id) { mutableStateOf(false) }
+
+    // 按住即发送：首次立刻发送，之后按节流间隔重复；pressed 变 false 时协程被取消
+    LaunchedEffect(pressed) {
+        if (!pressed) return@LaunchedEffect
+        val text = latestCmdLong.ifEmpty { latestCmd }
+        if (text.isEmpty()) return@LaunchedEffect
+        val interval = latestRate.coerceAtLeast(20L)
+        latestSend(text)
+        while (true) {
+            delay(interval)
+            latestSend(text)
+        }
+    }
 
     Box(
         Modifier.size(c.size.dp).clip(shapeFor(c.kind))
-            .background(Color(0xFF222222))
-            .clickable {
-                val cmdText = c.cmdLong.ifEmpty { c.cmd }
-                if (cmdText.isNotEmpty()) latestSend(cmdText)
+            .background(if (pressed) Color(0xFF2E4636) else Color(0xFF222222))
+            .pointerInput(c.id) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                )
             },
         contentAlignment = Alignment.Center,
     ) {

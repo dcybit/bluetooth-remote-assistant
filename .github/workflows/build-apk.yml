@@ -19,12 +19,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: 构建 Release APK
         run: ./gradlew assembleRelease
+      - name: 读取版本号
+        id: version
+        run: |
+          VER=$(grep -E 'versionName = "' app/build.gradle.kts | head -1 | sed -E 's/.*versionName = "([^"]+)".*/\1/')
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
       - name: 发布到 auto Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: auto
-          name: 自动构建
-          body: main 分支最新提交自动构建，供应用内自动更新下载。
+          name: "自动构建 v${{ steps.version.outputs.version }}"
+          body: |
+            version=${{ steps.version.outputs.version }}
+            commit=${{ steps.version.outputs.sha }}
+            main 分支最新提交自动构建，供应用内自动更新下载。
           files: app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true

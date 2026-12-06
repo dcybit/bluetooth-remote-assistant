@@ -1006,8 +1006,9 @@ private fun ComponentConfigDialog(
                     }
                 }
 
-                // 节流间隔（摇杆/拖动条/回中摇杆）
-                if (c.kind == ControlKind.JOYSTICK ||
+                // 节流间隔（摇杆/拖动条/回中摇杆的连续发送；按钮长按的重复发送间隔）
+                if (c.kind == ControlKind.BUTTON ||
+                    c.kind == ControlKind.JOYSTICK ||
                     c.kind == ControlKind.SLIDER_H || c.kind == ControlKind.SLIDER_V ||
                     c.kind == ControlKind.SPRING_H || c.kind == ControlKind.SPRING_V) {
                     Text(String.format(L10n.text("cfg_rate", language), rateMs.toInt()),

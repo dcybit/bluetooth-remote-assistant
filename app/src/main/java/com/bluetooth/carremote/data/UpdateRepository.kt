@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.bluetooth.carremote.BuildConfig
@@ -26,6 +27,7 @@ import java.net.URL
 
 /** GitHub 更新：仅当发布新版本 release（tag 版本号高于当前应用版本）时提示更新 */
 object UpdateRepository {
+    private const val TAG = "UpdateRepository"
     private const val OWNER = "dcybit"
     private const val REPO = "bluetooth-remote-assistant"
     const val REPO_URL = "https://github.com/$OWNER/$REPO"
@@ -40,16 +42,29 @@ object UpdateRepository {
     )
 
     /**
-     * 查找可更新的 release：遍历最新若干 release，返回第一个 tag 为有效版本号
-     * 且高于当前应用版本的 release；无则返回 null。
+     * 查找可更新的 release：遍历最新若干 release，返回第一个版本号有效且高于当前应用的
+     * release；无则返回 null。
+     *
+     * 兼容「滚动发布」：CI 把最新构建固定发布到 `auto` 标签（tag 不含版本号），版本号写在
+     * release 的名称/正文里（`version=2.2`），由 [UpdateVersions] 统一解析并比较。
      */
     suspend fun checkForUpdate(): Info? = withContext(Dispatchers.IO) {
         val arr = getJsonArray("/repos/$OWNER/$REPO/releases?per_page=30")
+        Log.d(TAG, "获取到 ${arr.length()} 个 release，当前版本 ${BuildConfig.VERSION_NAME}")
         for (i in 0 until arr.length()) {
             val release = arr.getJSONObject(i)
             val tag = release.optString("tag_name").orEmpty()
-            if (!isNewerThan(tag, BuildConfig.VERSION_NAME)) continue
-            return@withContext infoFrom(release, tag, findApk(release))
+            val version = UpdateVersions.releaseVersion(
+                release.optString("name"),
+                release.optString("body"),
+                tag,
+            )
+            Log.d(TAG, "release[$i] tag=$tag -> version=$version")
+            if (version == null) continue
+            if (!UpdateVersions.isNewer(version, BuildConfig.VERSION_NAME)) continue
+            val apk = findApk(release)
+            Log.d(TAG, "发现新版本 $version（当前 ${BuildConfig.VERSION_NAME}），apk=${apk ?: "无"}")
+            return@withContext infoFrom(release, version, apk)
         }
         null
     }
@@ -65,12 +80,20 @@ object UpdateRepository {
             setRequestProperty("User-Agent", "BluetoothRemoteAssistant")
         }
         try {
-            if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
+            if (conn.responseCode !in 200..299) {
+                val msg = "HTTP ${conn.responseCode}"
+                Log.e(TAG, "下载失败 $url -> $msg")
+                throw IOException(msg)
+            }
             conn.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
         } finally {
             conn.disconnect()
         }
-        if (file.length() < 10_000) throw IOException("incomplete APK")
+        if (file.length() < 10_000) {
+            Log.e(TAG, "下载不完整：$url 仅 ${file.length()} 字节")
+            throw IOException("incomplete APK")
+        }
+        Log.d(TAG, "下载完成：${file.length()} 字节 -> ${file.absolutePath}")
         file
     }
 
@@ -127,35 +150,12 @@ object UpdateRepository {
         runCatching { context.startActivity(intent) }
     }
 
-    /** tag 是否高于当前版本：需为含数字的有效版本号（跳过「auto」等无版本号 tag） */
-    private fun isNewerThan(tag: String, current: String): Boolean {
-        val v = normalizeTag(tag)
-        if (v.isEmpty() || v.none { it.isDigit() }) return false
-        return compareVersion(v, current) > 0
-    }
-
-    private fun normalizeTag(tag: String): String =
-        tag.trim().removePrefix("v").removePrefix("V").trimStart('.', ' ')
-
-    /** 语义化版本比较：按数字段逐段比较，缺失段视为 0；a > b 返回正数 */
-    private fun compareVersion(a: String, b: String): Int {
-        val pa = a.split('.', '-', '+').mapNotNull { it.trim().toIntOrNull() }
-        val pb = b.split('.', '-', '+').mapNotNull { it.trim().toIntOrNull() }
-        val n = maxOf(pa.size, pb.size)
-        for (i in 0 until n) {
-            val x = pa.getOrElse(i) { 0 }
-            val y = pb.getOrElse(i) { 0 }
-            if (x != y) return x.compareTo(y)
-        }
-        return 0
-    }
-
-    private fun getJsonObject(path: String): JSONObject = JSONObject(httpGet(path))
     private fun getJsonArray(path: String): JSONArray = JSONArray(httpGet(path))
 
     /** 统一 GET：网络失败抛 IOException，HTTP 非 2xx 抛带状态码与摘要的 IOException */
     private fun httpGet(path: String): String {
-        val conn = (URL("https://api.github.com$path").openConnection() as HttpURLConnection).apply {
+        val url = "https://api.github.com$path"
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
             readTimeout = 20_000
@@ -166,8 +166,15 @@ object UpdateRepository {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw IOException("HTTP $code${if (body.isNotBlank()) "：${body.take(120)}" else ""}")
+            if (code !in 200..299) {
+                val msg = "HTTP $code${if (body.isNotBlank()) "：${body.take(120)}" else ""}"
+                Log.e(TAG, "请求失败 $url -> $msg")
+                throw IOException(msg)
+            }
             body
+        } catch (e: IOException) {
+            Log.e(TAG, "网络异常 $url -> ${e.message}")
+            throw e
         } finally {
             conn.disconnect()
         }
@@ -176,6 +183,7 @@ object UpdateRepository {
 
 /** 自动更新：开关打开时立即检查，此后每 30 分钟检查一次 GitHub 新 release */
 object UpdateManager {
+    private const val TAG = "UpdateManager"
     private const val INTERVAL_MS = 30L * 60 * 1000
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watcher: Job? = null
@@ -191,6 +199,7 @@ object UpdateManager {
                     loop = launch {
                         while (true) {
                             runCatching { autoCheck(app) }
+                                .onFailure { Log.e(TAG, "自动检查失败：${it.message}", it) }
                             delay(INTERVAL_MS)
                         }
                     }
@@ -201,10 +210,12 @@ object UpdateManager {
 
     private suspend fun autoCheck(context: Context) {
         val info = UpdateRepository.checkForUpdate() ?: return
+        Log.d(TAG, "自动检查：最新版本 ${info.version}，已见=${SettingsRepo.seenUpdateVersion.value}")
         if (SettingsRepo.seenUpdateVersion.value == info.version) return
         val url = info.apkUrl
         if (url == null) {
             SettingsRepo.setSeenUpdateVersion(info.version)
+            Log.w(TAG, "发现新版本 ${info.version}，但 Release 无 APK")
             toast(context, "发现新版本 ${info.version}，但最新 Release 暂无 APK")
             return
         }
@@ -212,6 +223,8 @@ object UpdateManager {
         // 仅当安装器被真正拉起后才标记「已见」，否则（如未授权安装未知应用）下次继续提示
         if (UpdateRepository.install(context, file)) {
             SettingsRepo.setSeenUpdateVersion(info.version)
+        } else {
+            Log.w(TAG, "安装器未拉起（可能缺少“安装未知应用”权限）：${info.version}")
         }
     }
 

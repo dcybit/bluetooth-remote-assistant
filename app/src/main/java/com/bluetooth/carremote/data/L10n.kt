@@ -93,6 +93,7 @@ object L10n {
         "set_download_install" to "下载安装", "set_repo" to "仓库",
         "set_latest" to "已是最新版本", "set_check_fail" to "检查更新失败：",
         "set_network_error" to "网络异常，请检查网络连接后重试", "set_download_fail" to "下载失败：",
+        "set_install_permission" to "未开启「安装未知应用」权限，请在系统设置中允许后重试",
         "set_about" to "支持经典 SPP(HC-05/06) 与多种 BLE 模块自动适配",
         "set_loop_defaults" to "默认循环发送参数", "set_mtu_title" to "BLE MTU（空 = 不协商）",
         "set_mtu_range" to "范围 23–512，协商成功后按 MTU-3 分包。",
@@ -254,7 +255,7 @@ object L10n {
         "gp_role_positive" to "正向", "gp_role_negative" to "反向", "gp_role_stick" to "摇杆",
 
         // 组件规格说明
-        "spec_button_t" to "按钮", "spec_button_b" to "按下立即发送一次指令。模板 {cmd}。",
+        "spec_button_t" to "按钮", "spec_button_b" to "按下立即发送一次；持续按住按「发送节流间隔」重复发送，松手立即停止。\n· 填了长按指令则发送长按指令，否则发送模板指令 {cmd}\n· 长按重复间隔可在组件配置中调整（默认 60 ms）",
         "spec_toggle_t" to "开关", "spec_toggle_b" to "点击切换开/关状态。开 → 发送 {cmd}；关 → 发送 {cmdLong}。",
         "spec_joystick_t" to "摇杆（360°）", "spec_joystick_b" to "手指在组件范围内任意方向拖动即实时发送 {x} {y}。\n· 原点（中心）发送 0,0\n· 拖到边缘 {x}/{y} 按比例发送 ±100\n· 指令模板示例：J,{x},{y}\n· 组件 size 越大 → 可拖动范围越大，但输出仍是 -100 ~ 100\n· 松手自动归零",
         "spec_sliderh_t" to "横向拖动条（递增 0→100）", "spec_sliderh_b" to "在组件范围内左右拖动。\n· 左端 = 0，右端 = 100，线性比例\n· 指令模板示例：S,{v}\n· 组件 size 不影响输出值",
@@ -372,6 +373,7 @@ object L10n {
         "set_download_install" to "Download & install", "set_repo" to "Repository",
         "set_latest" to "You're up to date", "set_check_fail" to "Update check failed: ",
         "set_network_error" to "Network error. Check your connection and try again.", "set_download_fail" to "Download failed: ",
+        "set_install_permission" to "Allow \"Install unknown apps\" in system settings, then try again.",
         "set_about" to "Supports Classic SPP (HC-05/06) and auto-detection of many BLE modules",
         "set_loop_defaults" to "Cycle send defaults", "set_mtu_title" to "BLE MTU (empty = don't negotiate)",
         "set_mtu_range" to "Range 23–512. Chunks of MTU-3 after negotiation.",
@@ -533,7 +535,7 @@ object L10n {
         "gp_role_positive" to "Positive", "gp_role_negative" to "Negative", "gp_role_stick" to "Stick",
 
         // Component spec cards
-        "spec_button_t" to "Button", "spec_button_b" to "Press once to send a command. Template {cmd}.",
+        "spec_button_t" to "Button", "spec_button_b" to "Press to send immediately; keep holding to repeat at the send throttle interval; release to stop.\n· Sends the long-press command if set, otherwise the template command {cmd}\n· The repeat interval is configurable per component (default 60 ms)",
         "spec_toggle_t" to "Toggle", "spec_toggle_b" to "Tap to switch on/off. On → sends {cmd}; off → sends {cmdLong}.",
         "spec_joystick_t" to "Joystick (360°)", "spec_joystick_b" to "Drag in any direction to send {x} {y} in real time.\n· Center sends 0,0\n· At the edge {x}/{y} scale to ±100\n· Template example: J,{x},{y}\n· A larger size gives a wider range, but output stays -100 ~ 100\n· Releases back to zero",
         "spec_sliderh_t" to "Slider (horizontal, 0→100)", "spec_sliderh_b" to "Drag left/right.\n· Left = 0, right = 100, linear\n· Template example: S,{v}\n· Size does not affect the output value",

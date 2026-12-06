@@ -49,3 +49,8 @@ tools/*.dat
 
 # 根目录测试/调试临时
 build_info.log
+
+# 临时/草稿/报告产物（与项目本体无关）
+.trae-html-share-packages/
+bluetooth-remote-fix-report/
+.screenshots/

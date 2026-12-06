@@ -114,7 +114,8 @@ object GamepadManager {
     private val stickValues = mutableMapOf<String, Int>()
     private val triggerPairStates = mutableMapOf<String, TriggerPairState>()
     private val toggleStates = mutableMapOf<String, Boolean>()
-    private val lastSendAt = mutableMapOf<String, Long>()
+    /** 连续量发送闸门：节流 + 回中/松开后的中立值抑制 */
+    private val sendGate = ContinuousSendGate()
     private val pressed = mutableSetOf<String>()
     /** 单次 MotionEvent 中状态发生变化、待统一输出的回中摇杆 */
     private val pendingSprings = mutableSetOf<String>()
@@ -202,7 +203,8 @@ object GamepadManager {
         stickValues.clear()
         triggerPairStates.clear()
         toggleStates.clear()
-        lastSendAt.clear()
+        sendGate.clear()
+        pendingSprings.clear()
         pressed.clear()
         buttonRepeatJobs.values.forEach { buttonRepeatHandler.removeCallbacks(it) }
         buttonRepeatJobs.clear()
@@ -233,6 +235,10 @@ object GamepadManager {
         // 控制页内：所有手柄按键（含未绑定）一律消费。否则未绑定的 B 键会继续传递，
         // 被系统当作返回键处理，触发 BackHandler 退出控制页。
         if (GamepadButton.fromKeyCode(event.keyCode) != null) {
+            // 忽略系统按键重复（长按产生的 repeatCount>0 的 ACTION_DOWN）：
+            // 按住重复发送由映射层按组件 rateMs 节流控制，否则会被系统重复事件反复触发
+            // （开关类组件会被连续按下反复切换）。
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) return true
             buttonIndex[event.keyCode]?.let { refs ->
                 when (event.action) {
                     KeyEvent.ACTION_DOWN -> refs.forEach { fireButtonDown(it) }
@@ -345,9 +351,11 @@ object GamepadManager {
         val c = componentById[ref.componentId] ?: return
         when (ref.role) {
             ButtonRole.TRIGGER -> {
+                val alreadyPressed = c.id in pressed
                 pressed.add(c.id); publish()
-                val text = c.cmdLong.ifEmpty { c.cmd }
-                if (text.isNotEmpty()) send(text)
+                // 按住持续发送：首次立即发送，之后由 startButtonRepeat 按 rateMs 节流重发；
+                // 已按下（重复事件或第二个键绑定同一组件）不重复启动，避免重置节流计时。
+                if (!alreadyPressed) startButtonRepeat(c)
             }
             ButtonRole.TOGGLE -> {
                 val nextOn = !toggleStates.getOrDefault(c.id, false)
@@ -379,6 +387,8 @@ object GamepadManager {
 
     private fun fireButtonUp(ref: ButtonRef) {
         val c = componentById[ref.componentId]
+        // 松手停止长按重复发送（按钮/扳机轴长按共用同一组定时器）
+        stopButtonRepeat(ref.componentId)
         when (ref.role) {
             ButtonRole.POSITIVE -> {
                 triggerPairStates[c?.id]?.keyPos = false
@@ -403,18 +413,20 @@ object GamepadManager {
             updateTriggerAxis(c, min, max, raw)
             return
         }
-        val signed = signedValue(min, max, raw)
-        val zeroOne = zeroOneValue(min, max, raw)
+        // 归一化后统一套死区：手柄物理回中后原始值仍有微小残余偏移，死区内一律视为 0，
+        // 死区外再线性重映射回满量程，保证推到边缘仍是 ±100（手感与灵敏度不受影响）。
+        val signed = GamepadAxisMath.applyDeadzone(GamepadAxisMath.signedValue(min, max, raw))
+        val zeroOne = GamepadAxisMath.applyDeadzoneAbsolute(GamepadAxisMath.zeroOneValue(min, max, raw))
         when (c.kind) {
             ControlKind.JOYSTICK -> {
                 val st = joystickStates[c.id] ?: return
-                if (ref.role == AxisRole.X) st.x = (signed * 100f).roundToInt().coerceIn(-100, 100)
-                else st.y = (-signed * 100f).roundToInt().coerceIn(-100, 100)
-                throttleSend(c) { send(ComponentCommand.joystick(c, st.x, st.y)) }
+                if (ref.role == AxisRole.X) st.x = GamepadAxisMath.toPercent(signed)
+                else st.y = GamepadAxisMath.toPercent(-signed)
+                sendThrottled(c, ComponentCommand.joystick(c, st.x, st.y), st.x == 0 && st.y == 0)
             }
             ControlKind.SLIDER_H, ControlKind.SLIDER_V -> {
-                val pct = (zeroOne * 100f).roundToInt().coerceIn(0, 100)
-                throttleSend(c) { send(ComponentCommand.value(c, pct)) }
+                val pct = GamepadAxisMath.toPercentAbsolute(zeroOne)
+                sendThrottled(c, ComponentCommand.value(c, pct), pct == 0)
             }
             ControlKind.SPRING_H, ControlKind.SPRING_V -> {
                 when (ref.role) {
@@ -429,7 +441,7 @@ object GamepadManager {
                     }
                     // 摇杆单轴回中：横向读 X（右正左负）、竖向读 Y（上正下负，Y 轴向下为正需取反）
                     AxisRole.STICK -> {
-                        val v = (signed * 100f).roundToInt().coerceIn(-100, 100)
+                        val v = GamepadAxisMath.toPercent(signed)
                         val pct = if (c.kind == ControlKind.SPRING_V) -v else v
                         stickValues[c.id] = pct
                         pendingSprings.add(c.id)
@@ -437,12 +449,12 @@ object GamepadManager {
                     // 单轴回中：回中轴用 signed（-100~100）；绝对值轴（如单个扳机）用 0~100。
                     else -> {
                         val pct = if (min >= 0f) {
-                            (zeroOne * 100f).roundToInt().coerceIn(0, 100)
+                            GamepadAxisMath.toPercentAbsolute(zeroOne)
                         } else {
-                            (signed * 100f).roundToInt().coerceIn(-100, 100)
+                            GamepadAxisMath.toPercent(signed)
                         }
                         springStates[c.id] = pct
-                        throttleSend(c) { send(ComponentCommand.value(c, pct)) }
+                        sendThrottled(c, ComponentCommand.value(c, pct), pct == 0)
                     }
                 }
             }
@@ -463,17 +475,13 @@ object GamepadManager {
         val vStick = stickValues[c.id] ?: 0
         val v = if (abs(vStick) >= abs(vPair)) vStick else vPair
         springStates[c.id] = v
-        if (force) {
-            lastSendAt[c.id] = System.currentTimeMillis()
-            send(ComponentCommand.value(c, v))
-        } else {
-            throttleSend(c) { send(ComponentCommand.value(c, v)) }
-        }
+        val text = ComponentCommand.value(c, v)
+        if (force) forceSend(c, text, v == 0) else sendThrottled(c, text, v == 0)
     }
 
     /** 非线性按键组件（BUTTON/TOGGLE/MACRO）绑定扳机轴的边沿触发 */
     private fun updateTriggerAxis(c: ControlComponent, min: Float, max: Float, raw: Float) {
-        val pressedNow = zeroOneValue(min, max, raw) >= TRIGGER_PRESS_THRESHOLD
+        val pressedNow = GamepadAxisMath.zeroOneValue(min, max, raw) >= TRIGGER_PRESS_THRESHOLD
         val wasPressed = c.id in pressed
         if (pressedNow && !wasPressed) {
             pressed.add(c.id)
@@ -516,12 +524,26 @@ object GamepadManager {
         buttonRepeatJobs.remove(id)?.let { buttonRepeatHandler.removeCallbacks(it) }
     }
 
-    private inline fun throttleSend(c: ControlComponent, block: () -> Unit) {
-        val now = System.currentTimeMillis()
-        val last = lastSendAt[c.id] ?: 0L
-        if (now - last < c.rateMs.coerceAtLeast(20L)) return
-        lastSendAt[c.id] = now
-        block()
+    /**
+     * 连续量（JOYSTICK / SLIDER / SPRING）发送策略：
+     * - 非中立值：按组件 [ControlComponent.rateMs] 节流持续发送，保持推杆期间的连续控制；
+     * - 中立值（回中 0）：只在「从非中立回到中立」时补发一次，之后完全静默。
+     *   手柄静止时系统仍可能持续派发带微小抖动的 MotionEvent，若不做中立判定，
+     *   会按节流间隔不停发送偏移指令，造成车辆漂移、日志刷屏。
+     *
+     * @param neutral 本次输出是否为中立值（由调用方按归一化后的实际值判断，与指令模板无关）
+     */
+    private fun sendThrottled(c: ControlComponent, text: String, neutral: Boolean) {
+        if (text.isEmpty()) return
+        if (!sendGate.allow(c.id, neutral, c.rateMs, System.currentTimeMillis())) return
+        send(text)
+    }
+
+    /** 边沿事件（按键按下/松开）使用的强制发送：不受节流限制 */
+    private fun forceSend(c: ControlComponent, text: String, neutral: Boolean) {
+        if (text.isEmpty()) return
+        sendGate.markSent(c.id, neutral, System.currentTimeMillis())
+        send(text)
     }
 
     private fun send(text: String) {
@@ -538,17 +560,7 @@ object GamepadManager {
     }
 
     // ---------------- 轴量程归一化 ----------------
-    private fun signedValue(min: Float, max: Float, raw: Float): Float {
-        val range = max - min
-        if (range == 0f) return 0f
-        return ((raw - min) / range * 2f - 1f).coerceIn(-1f, 1f)
-    }
-
-    private fun zeroOneValue(min: Float, max: Float, raw: Float): Float {
-        val range = max - min
-        if (range == 0f) return 0f
-        return ((raw - min) / range).coerceIn(0f, 1f)
-    }
+    // 归一化 / 死区 / 百分比换算集中在 [GamepadAxisMath]（纯逻辑，可单元测试）。
 
     /** 是否为绝对值轴（扳机/油门）：系统未上报 MotionRange 时用 0~1 兜底 */
     private fun isAbsoluteAxis(code: Int): Boolean = when (code) {
@@ -607,7 +619,7 @@ object GamepadManager {
         GamepadAxis.entries.forEach { logical ->
             logical.axisCodes.forEach { code ->
                 val mr = device.getMotionRange(code) ?: return@forEach
-                val v = abs(signedValue(mr.min, mr.max, event.getAxisValue(code)))
+                val v = abs(GamepadAxisMath.signedValue(mr.min, mr.max, event.getAxisValue(code)))
                 if (v > 0f) axisAccum[logical] = (axisAccum[logical] ?: 0f) + v
             }
         }

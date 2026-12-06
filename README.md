@@ -4,7 +4,7 @@
 支持经典蓝牙 SPP 与多种 BLE 串口透传模块，并能在未知模块下自动识别可用的 GATT 特征。
 
 - **包名**：`com.bluetooth.carremote`
-- **当前版本**：v2.1（versionCode 7）
+- **当前版本**：v2.3（versionCode 9）
 - **最低版本**：Android 8.0（API 26）
 - **目标版本**：Android 16（API 36）
 - **技术栈**：Kotlin + Jetpack Compose + Material 3 + DataStore
@@ -57,7 +57,7 @@
 - 内置默认配置（竖屏/横屏 × 双摇杆/十字按键），可复制自定义
 - 自定义编辑器：点击空白处添加组件，点击组件配置名称/指令/尺寸，左侧（竖屏）或顶部抽屉管理组件
 - **8 种组件类型**：
-  - 按钮（单击/长按持续发送）
+  - 按钮（单击/长按持续发送，长按重复间隔可配）
   - 开关（开/关各一条指令）
   - 摇杆（360°，可固定/悬浮，可设死区与发送节流）
   - 横向摇杆（水平回中 -100↔100）
@@ -239,6 +239,7 @@ signingConfig = signingConfigs.getByName("debug")
 - `DeviceClassifierTest` — 设备类型识别逻辑
 - `ModelsTest` — 数据模型序列化
 - `ControlModelsTest` — 遥控组件模型与指令模板解析
+- `GamepadAxisMathTest` / `ContinuousSendGateTest` — 手柄轴死区、回中与节流逻辑
 
 运行：
 ```bash
