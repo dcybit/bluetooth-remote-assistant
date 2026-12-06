@@ -23,9 +23,10 @@ local.properties
 *.ap_
 *.dex
 
-# 密钥
+# 密钥（固定发布签名 keystore 已随仓库提交，见 keystore/；其余密钥文件仍忽略）
 *.jks
 *.keystore
+!keystore/bluetooth-remote-assistant.jks
 
 # Python 临时
 __pycache__/

@@ -4,7 +4,7 @@
 支持经典蓝牙 SPP 与多种 BLE 串口透传模块，并能在未知模块下自动识别可用的 GATT 特征。
 
 - **包名**：`com.bluetooth.carremote`
-- **当前版本**：v2.3（versionCode 9）
+- **当前版本**：v2.3.1（versionCode 10）
 - **最低版本**：Android 8.0（API 26）
 - **目标版本**：Android 16（API 36）
 - **技术栈**：Kotlin + Jetpack Compose + Material 3 + DataStore
@@ -223,13 +223,9 @@ sdk.dir=D\:\\env\\Android\\Sdk
 - `app/build/outputs/apk/release/app-release.apk`
 
 ### 签名说明
-`app/build.gradle.kts` 中 release 变体当前使用 `debug` 密钥签名，便于直接安装测试。
+`app/build.gradle.kts` 使用仓库内置的固定签名 `keystore/bluetooth-remote-assistant.jks`（别名 `bluetoothremote`）同时签名 debug 与 release 变体，保证本地、CI 与不同机器构建出的 APK 签名一致，可直接覆盖安装与在线升级，避免“签名冲突”。
 
-正式分发前请替换为自有 keystore，并移除以下配置：
-
-```kotlin
-signingConfig = signingConfigs.getByName("debug")
-```
+正式分发时建议改用自有 keystore 或 CI 密钥托管（GitHub Secret），并在 `app/build.gradle.kts` 的 `signingConfigs` 中替换 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`。
 
 ---
 

@@ -19,22 +19,35 @@ android {
         applicationId = "com.bluetooth.carremote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "2.3"
+        versionCode = 10
+        versionName = "2.3.1"
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
+    }
+
+    signingConfigs {
+        // 固定发布签名：随仓库提交，保证本地 / CI / 不同机器构建出的 APK 签名一致，
+        // 避免“签名冲突”导致无法覆盖安装或升级。正式分发如需更高安全性，可改为 CI 密钥。
+        create("release") {
+            storeFile = rootProject.file("keystore/bluetooth-remote-assistant.jks")
+            storePassword = "bluetoothremote"
+            keyAlias = "bluetoothremote"
+            keyPassword = "bluetoothremote"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
-            // 使用 debug 密钥签名 release 包，便于直接安装；
-            // 如需正式分发，请替换为自有 keystore。
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        // debug 与 release 共用同一签名，确保 adb 安装的调试包与 GitHub 发布包可互相升级
+        debug {
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
