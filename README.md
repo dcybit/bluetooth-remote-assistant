@@ -15,10 +15,10 @@
 ## 应用截图
 
 <div align="center">
-  <img width="216" height="480" alt="IMG_20261207_100333" src="https://github.com/user-attachments/assets/7c3e2937-4c8b-45b3-aeda-0ded3727bf59" />
-  <img width="216" height="480" alt="IMG_20261207_100220" src="https://github.com/user-attachments/assets/fd7a362d-35a7-4359-980a-92df44d8be5c" />
-  <img width="216" height="480" alt="IMG_20261207_100027" src="https://github.com/user-attachments/assets/87126af2-b4fc-4617-98e3-baf41181f705" />
-  <img width="216" height="480" alt="IMG_20261207_095927" src="https://github.com/user-attachments/assets/4e952312-5532-42a1-a472-d7d5cb4473f9" />
+  <img width="162" height="360" alt="IMG_20261207_100333" src="https://github.com/user-attachments/assets/7c3e2937-4c8b-45b3-aeda-0ded3727bf59" />
+  <img width="162" height="360" alt="IMG_20261207_100220" src="https://github.com/user-attachments/assets/fd7a362d-35a7-4359-980a-92df44d8be5c" />
+  <img width="162" height="360" alt="IMG_20261207_100027" src="https://github.com/user-attachments/assets/87126af2-b4fc-4617-98e3-baf41181f705" />
+  <img width="162" height="360" alt="IMG_20261207_095927" src="https://github.com/user-attachments/assets/4e952312-5532-42a1-a472-d7d5cb4473f9" />
 </div>
 <div align="center">
   <img width="216" height="480" alt="Screenshot_20261207_092024" src="https://github.com/user-attachments/assets/943cd7c1-2727-43ee-ac90-3b0464e388a5" />
