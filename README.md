@@ -13,21 +13,9 @@
 ---
 
 ## 应用截图
-
-<div align="center">
-  <img width="162" height="360" alt="IMG_20261207_100333" src="https://github.com/user-attachments/assets/7c3e2937-4c8b-45b3-aeda-0ded3727bf59" />
-  <img width="162" height="360" alt="IMG_20261207_100220" src="https://github.com/user-attachments/assets/fd7a362d-35a7-4359-980a-92df44d8be5c" />
-  <img width="162" height="360" alt="IMG_20261207_100027" src="https://github.com/user-attachments/assets/87126af2-b4fc-4617-98e3-baf41181f705" />
-  <img width="162" height="360" alt="IMG_20261207_095927" src="https://github.com/user-attachments/assets/4e952312-5532-42a1-a472-d7d5cb4473f9" />
-</div>
-<div align="center">
-  <img width="216" height="480" alt="Screenshot_20261207_092024" src="https://github.com/user-attachments/assets/943cd7c1-2727-43ee-ac90-3b0464e388a5" />
-  <img width="216" height="480" alt="IMG_20261207_095759" src="https://github.com/user-attachments/assets/915af8d7-9cc1-4764-9694-91b84b9fe82c" />
-</div>
-<div align="center">
-  <img width="600" height="270" alt="Screenshot_20261207_092052" src="https://github.com/user-attachments/assets/77b4b62f-d582-46b2-8e31-3a2ebd172b7a" />
-  <img width="600" height="270" alt="Screenshot_20261207_092107" src="https://github.com/user-attachments/assets/edae1bef-cf8c-4851-813d-fc1d1f3594b2" />
-</div>
+|主页|蓝牙|调试|遥控|
+|---|---|---|---|
+|<img width="162" height="360" alt="IMG_20261207_100333" src="https://github.com/user-attachments/assets/7c3e2937-4c8b-45b3-aeda-0ded3727bf59" />|<img width="162" height="360" alt="IMG_20261207_100220" src="https://github.com/user-attachments/assets/fd7a362d-35a7-4359-980a-92df44d8be5c" />|<img width="162" height="360" alt="IMG_20261207_100027" src="https://github.com/user-attachments/assets/87126af2-b4fc-4617-98e3-baf41181f705" />|<img width="162" height="360" alt="IMG_20261207_095927" src="https://github.com/user-attachments/assets/4e952312-5532-42a1-a472-d7d5cb4473f9" />|
 
 ## 功能特性
 
